@@ -8,15 +8,15 @@ Spotify when you want it.
 
 ## Install on your phone
 
-1. On your phone, open this repository on GitHub and sign in (the repository
-   is private, so you must be signed in).
-2. Tap **Releases** (right side on desktop, or below the file list on mobile)
-   and open the newest **Dotwave 1.0.x**.
-3. Under **Assets**, tap **Dotwave.apk** to download it.
-4. Open the downloaded file. If Android asks, tap **Settings** and turn on
+**[Download Dotwave.apk](https://github.com/mofjabed/Dotwave-music-for-Nothing-Phone/releases/latest/download/Dotwave.apk)**: open this link on your phone. It always gets the newest version.
+
+1. Tap the link above. The APK downloads.
+2. Open the downloaded file. If Android asks, tap **Settings** and turn on
    **Allow from this source** for your browser or Files app, then go back and
    tap **Install**.
-5. Open Dotwave, pick your sources, and allow access to your music.
+3. Open Dotwave, pick your sources, and allow access to your music.
+
+All versions: [Releases](https://github.com/mofjabed/Dotwave-music-for-Nothing-Phone/releases).
 
 Every push to `main` builds a new APK automatically (GitHub → **Actions**).
 New versions install over the old one and keep your downloads and settings,
