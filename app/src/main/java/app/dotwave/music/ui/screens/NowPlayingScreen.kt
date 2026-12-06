@@ -1,0 +1,171 @@
+package app.dotwave.music.ui.screens
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.Player
+import androidx.navigation.NavHostController
+import app.dotwave.music.R
+import app.dotwave.music.model.formatDuration
+import app.dotwave.music.playback.SleepTimer
+import app.dotwave.music.ui.MainViewModel
+import app.dotwave.music.ui.Routes
+import app.dotwave.music.ui.components.Artwork
+import app.dotwave.music.ui.components.DotArt
+import app.dotwave.music.ui.components.DwIcon
+import app.dotwave.music.ui.components.Label
+import app.dotwave.music.ui.components.RoundButton
+import app.dotwave.music.ui.components.glass
+import app.dotwave.music.ui.theme.DwRed
+import app.dotwave.music.ui.theme.DwType
+import app.dotwave.music.ui.theme.LocalDw
+import kotlin.math.abs
+import kotlin.math.sin
+
+@Composable
+fun NowPlayingScreen(vm: MainViewModel, nav: NavHostController) {
+    val c = LocalDw.current
+    val p by vm.playerUi.collectAsStateWithLifecycle()
+    val sleepEnd by SleepTimer.endsAt.collectAsStateWithLifecycle()
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val t = p.track
+
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp)) {
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(R.drawable.ic_chevron_down, "Close player", { nav.popBackStack() })
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Label(if (t?.isOffline == true) "Playing offline" else "Playing from ${t?.source?.label ?: "Dotwave"}")
+                Text(t?.album?.ifBlank { null } ?: "Queue · ${p.queue.size} songs", style = DwType.body(13, FontWeight.Medium), color = c.fg, maxLines = 1)
+            }
+            RoundButton(R.drawable.ic_eq, "Equalizer", { nav.navigate(Routes.EQ) })
+        }
+        Spacer(Modifier.height(18.dp))
+
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).glass(RoundedCornerShape(36.dp)).padding(26.dp), contentAlignment = Alignment.Center) {
+            if (t?.artworkUrl != null && !t.artworkUrl.startsWith("content://media/external/audio/albumart")) {
+                Artwork(t, 1000.dp, 26.dp, Modifier.fillMaxSize())
+            } else DotArt(t?.id ?: "dotwave", Modifier.fillMaxSize(), cells = 21)
+        }
+
+        Spacer(Modifier.height(22.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(t?.title ?: "Nothing playing", style = DwType.body(28), color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t?.artist ?: "Pick a song to start", style = DwType.body(14), color = c.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (t != null) { DownloadButton(t, vm); LikeButton(t, vm, 22) }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        Waveform(t?.id ?: "", p.positionMs, p.durationMs) { vm.player.seekTo(it) }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Label(p.positionMs.formatDuration(), modifier = Modifier.weight(1f))
+            Label("-" + (p.durationMs - p.positionMs).coerceAtLeast(0).formatDuration())
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            IconTap(R.drawable.ic_shuffle, "Shuffle", if (p.shuffle) c.redText else c.sub) { vm.player.toggleShuffle() }
+            RoundButton(R.drawable.ic_prev, "Previous", { vm.player.previous() }, size = 56.dp)
+            Box(
+                Modifier.size(78.dp).clip(CircleShape).background(DwRed).clickable { vm.player.toggle() },
+                contentAlignment = Alignment.Center,
+            ) { DwIcon(if (p.isPlaying) R.drawable.ic_pause else R.drawable.ic_play, Color.White, 28.dp, if (p.isPlaying) "Pause" else "Play") }
+            RoundButton(R.drawable.ic_next, "Next", { vm.player.next() }, size = 56.dp)
+            Box {
+                IconTap(R.drawable.ic_repeat, "Repeat", if (p.repeat != Player.REPEAT_MODE_OFF) c.redText else c.sub) { vm.player.cycleRepeat() }
+                if (p.repeat == Player.REPEAT_MODE_ONE) Text("1", style = DwType.label(8), color = c.redText, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            BottomPill(R.drawable.ic_lyrics, "Lyrics") { nav.navigate(Routes.LYRICS) }
+            BottomPill(R.drawable.ic_moon, if (sleepEnd != null) "Sleep on" else "Sleep ${s.sleepMinutes}m", active = sleepEnd != null) { vm.player.toggleSleep() }
+            BottomPill(R.drawable.ic_queue, "Queue") { nav.navigate(Routes.QUEUE) }
+        }
+    }
+}
+
+@Composable
+private fun IconTap(icon: Int, label: String, tint: Color, onClick: () -> Unit) {
+    Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { DwIcon(icon, tint, 20.dp, label) }
+}
+
+@Composable
+private fun BottomPill(icon: Int, label: String, active: Boolean = false, onClick: () -> Unit) {
+    val c = LocalDw.current
+    val shape = RoundedCornerShape(20.dp)
+    val m = if (active) Modifier.clip(shape).background(c.activeBg) else Modifier.glass(shape)
+    Row(m.height(40.dp).clickable(onClick = onClick).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        DwIcon(icon, if (active) c.activeFg else c.fg, 16.dp); Spacer(Modifier.width(8.dp))
+        Label(label, color = if (active) c.activeFg else c.fg)
+    }
+}
+
+/** Seek bar drawn as a dot-matrix waveform. Tap or drag to seek. */
+@Composable
+fun Waveform(seed: String, pos: Long, dur: Long, onSeek: (Long) -> Unit) {
+    val c = LocalDw.current
+    var dragFrac by remember { mutableStateOf<Float?>(null) }
+    val frac = dragFrac ?: if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+    val h = remember(seed) { seed.hashCode() }
+    Canvas(
+        Modifier.fillMaxWidth().height(44.dp)
+            .pointerInput(dur) { detectTapGestures { o -> if (dur > 0) onSeek((o.x / size.width * dur).toLong()) } }
+            .pointerInput(dur) {
+                detectHorizontalDragGestures(
+                    onDragEnd = { dragFrac?.let { if (dur > 0) onSeek((it * dur).toLong()) }; dragFrac = null },
+                    onDragCancel = { dragFrac = null },
+                ) { change, _ -> dragFrac = (change.position.x / size.width).coerceIn(0f, 1f) }
+            },
+    ) {
+        val n = 54
+        val w = size.width / n
+        val bar = w * .55f
+        for (i in 0 until n) {
+            val v = .25f + abs(sin(i * .55f + h % 5) * .5f + sin(i * 1.7f + h % 3) * .25f)
+            val bh = (size.height * v).coerceAtMost(size.height)
+            val f = i.toFloat() / n
+            val col = when { f < frac - 1f / n -> c.fg; f < frac -> DwRed; else -> c.fg.copy(alpha = .2f) }
+            drawRoundRect(col, Offset(i * w, (size.height - bh) / 2), Size(bar, bh), CornerRadius(bar / 2))
+        }
+    }
+}

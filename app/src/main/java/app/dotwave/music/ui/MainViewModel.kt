@@ -1,0 +1,116 @@
+package app.dotwave.music.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.dotwave.music.DotwaveApp
+import app.dotwave.music.data.AppSettings
+import app.dotwave.music.data.DownloadProgress
+import app.dotwave.music.data.StreamQuality
+import app.dotwave.music.data.ThemeMode
+import app.dotwave.music.data.online.Lyrics
+import app.dotwave.music.model.Track
+import app.dotwave.music.playback.AudioFx
+import app.dotwave.music.playback.PlayerConnection
+import app.dotwave.music.playback.PlayerUi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class SearchState(val query: String = "", val offline: List<Track> = emptyList(), val online: List<Track> = emptyList(), val loading: Boolean = false)
+data class OnlineState(val tracks: List<Track> = emptyList(), val loading: Boolean = false, val error: String? = null, val genre: String? = null)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as DotwaveApp
+    private val repo = app.repo
+    val player = PlayerConnection.get(application).also { it.connect() }
+
+    val settings: StateFlow<AppSettings> = app.settingsState
+    val playerUi: StateFlow<PlayerUi> = player.ui
+    val phone: StateFlow<List<Track>> = repo.phoneTracks
+    val downloads: StateFlow<List<Track>> = repo.downloads.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val liked: StateFlow<List<Track>> = repo.liked.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val likedIds: StateFlow<Set<String>> = repo.likedIds.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+    val recent: StateFlow<List<Track>> = repo.recent.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val activeDownloads: StateFlow<Map<String, DownloadProgress>> = app.downloads.active
+
+    private val _online = MutableStateFlow(OnlineState())
+    val online: StateFlow<OnlineState> = _online
+    private val _search = MutableStateFlow(SearchState())
+    val search: StateFlow<SearchState> = _search
+    private val _lyrics = MutableStateFlow<Pair<String, Lyrics?>?>(null)
+    val lyrics: StateFlow<Pair<String, Lyrics?>?> = _lyrics
+    private var searchJob: Job? = null
+
+    fun storageBytes() = app.downloads.storageBytes()
+
+    fun refreshPhone() = viewModelScope.launch { repo.refreshPhone() }
+
+    fun loadOnline(genre: String? = _online.value.genre, force: Boolean = false) {
+        val s = settings.value
+        if (!s.freeMusic || s.offlineMode) return
+        if (!force && _online.value.tracks.isNotEmpty() && genre == _online.value.genre) return
+        _online.value = _online.value.copy(loading = true, error = null, genre = genre)
+        viewModelScope.launch {
+            val list = repo.trending(s.audius, s.jamendo && s.jamendoClientId.isNotBlank(), genre)
+            _online.value = OnlineState(list, false, if (list.isEmpty()) "Couldn't reach the free catalogues. Check your internet." else null, genre)
+        }
+    }
+
+    fun search(q: String) {
+        _search.value = _search.value.copy(query = q)
+        searchJob?.cancel()
+        if (q.isBlank()) { _search.value = SearchState(); return }
+        searchJob = viewModelScope.launch {
+            delay(300)
+            val off = repo.searchOffline(q, phone.value, downloads.value + liked.value)
+            _search.value = _search.value.copy(offline = off, loading = true)
+            val s = settings.value
+            val on = if (s.freeMusic && !s.offlineMode) repo.searchOnline(q, s.audius, s.jamendo && s.jamendoClientId.isNotBlank()) else emptyList()
+            _search.value = _search.value.copy(online = on, loading = false)
+        }
+    }
+
+    fun play(list: List<Track>, start: Int = 0) = player.play(list, start)
+    fun shuffle(list: List<Track>) = player.play(list, 0, shuffle = true)
+    fun toggleLike(t: Track) = viewModelScope.launch { repo.toggleLike(t) }
+    fun download(t: Track) = app.downloads.download(t)
+    fun cancelDownload(id: String) = app.downloads.cancel(id)
+    fun removeDownload(t: Track) = viewModelScope.launch { app.downloads.remove(t) }
+
+    fun loadLyrics(t: Track) {
+        if (_lyrics.value?.first == t.id) return
+        _lyrics.value = t.id to null
+        viewModelScope.launch {
+            val l = runCatching { app.lyrics.find(t.title, t.artist, t.durationMs) }.getOrNull()
+            _lyrics.value = t.id to (l ?: Lyrics(emptyList(), null))
+        }
+    }
+
+    // Settings
+    fun setOnboarded() = viewModelScope.launch { app.settings.setOnboarded(true) }
+    fun setTheme(m: ThemeMode) = viewModelScope.launch { app.settings.setTheme(m) }
+    fun setOffline(v: Boolean) = viewModelScope.launch { app.settings.setOffline(v) }
+    fun setPhoneMusic(v: Boolean) = viewModelScope.launch { app.settings.setPhoneMusic(v) }
+    fun setFreeMusic(v: Boolean) = viewModelScope.launch { app.settings.setFreeMusic(v) }
+    fun setAudius(v: Boolean) = viewModelScope.launch { app.settings.setAudius(v) }
+    fun setJamendo(v: Boolean) = viewModelScope.launch { app.settings.setJamendo(v) }
+    fun setJamendoId(v: String) = viewModelScope.launch { app.settings.setJamendoClientId(v); _online.value = OnlineState() }
+    fun setSpotify(v: Boolean) = viewModelScope.launch { app.settings.setSpotify(v) }
+    fun setQuality(v: StreamQuality) = viewModelScope.launch { app.settings.setQuality(v) }
+    fun setSleepMinutes(v: Int) = viewModelScope.launch { app.settings.setSleepMinutes(v) }
+    fun setGlyph(v: Boolean) = viewModelScope.launch { app.settings.setGlyph(v) }
+    fun setUserName(v: String) = viewModelScope.launch { app.settings.setUserName(v) }
+    fun saveEq() = viewModelScope.launch {
+        val st = AudioFx.state.value
+        app.settings.setEq(st.enabled, settings.value.eqPreset, AudioFx.bandsCsv())
+    }
+    fun saveEqPreset(name: String) = viewModelScope.launch {
+        AudioFx.applyPreset(name)
+        app.settings.setEq(AudioFx.state.value.enabled, name, AudioFx.bandsCsv())
+    }
+}

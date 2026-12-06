@@ -1,0 +1,25 @@
+package app.dotwave.music
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.dotwave.music.ui.DotwaveRoot
+import app.dotwave.music.ui.MainViewModel
+import app.dotwave.music.ui.theme.DotwaveTheme
+
+class MainActivity : ComponentActivity() {
+    private val vm: MainViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val settings by vm.settings.collectAsStateWithLifecycle()
+            DotwaveTheme(settings.theme) { DotwaveRoot(vm) }
+        }
+    }
+}
