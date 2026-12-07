@@ -111,7 +111,6 @@ fun LiveDotArt(
         val bass = (b[0] + b[1] + b[2]) / 3f
         val core = mid * (.35f + .13f * bass)
         val dim = c.fg.copy(alpha = .16f)
-        val off = c.fg.copy(alpha = .09f)
         for (y in 0 until n) for (x in 0 until n) {
             val d = hypot(x - mid, y - mid)
             if (art == null && d > mid + .3f) continue
@@ -127,8 +126,8 @@ fun LiveDotArt(
             if (art != null) {
                 val px = Color(art[y * n + x]).copy(alpha = 1f)
                 val inCore = d < core * .8f
-                // Off: a faint, grey ghost of the artwork. On: full colour, lit dots brighten.
-                val ghost = lerp(off, px.copy(alpha = .35f), .5f)
+                // Off: every dot plain grey, only the centre keeps a faint touch of the artwork.
+                val ghost = if (d < mid * .35f) px.copy(alpha = .3f) else dim
                 // On: dots rest a little faded and flash to their full colour when lit.
                 val on = lerp(lerp(px, c.bg, .3f), px, if (inCore) bass else lit)
                 col = lerp(ghost, on, power)
@@ -140,8 +139,8 @@ fun LiveDotArt(
                     w > .7f -> c.fg to (1f + .18f * lvl)
                     else -> lerp(dim, if (band >= b.size - 3) accent else c.fg, lit) to (1f + .22f * lit)
                 }
-                // Off: the pattern stays as a faint outline so the card isn't empty.
-                val offCol = if (onCol == dim) off else onCol.copy(alpha = if (onCol == accent) .28f else .2f)
+                // Off: all dots plain grey; only the red centre stays, faded.
+                val offCol = if (d < mid * .35f) accent.copy(alpha = .28f) else dim
                 col = lerp(offCol, onCol, power)
                 scale = 1f + (sc - 1f) * power
             }
