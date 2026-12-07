@@ -1,5 +1,9 @@
 package app.dotwave.music.ui.components
 
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,9 +16,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.core.graphics.drawable.toBitmap
 import app.dotwave.music.playback.AudioLevels
 import app.dotwave.music.ui.theme.DwRed
 import app.dotwave.music.ui.theme.LocalDw
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -31,14 +41,42 @@ private class Levels {
 }
 
 /**
- * The song's dot cover, alive: bass swells the red core, the rest of the spectrum lights
- * rings of dots from the centre out. When playback stops the dots settle back to the still cover.
+ * Loads a song's artwork and shrinks it to [cells]×[cells] colours, one per dot.
+ * Returns null when the song has no artwork.
+ */
+suspend fun loadDotPixels(context: Context, url: String?, cells: Int): IntArray? {
+    if (url.isNullOrBlank()) return null
+    val req = ImageRequest.Builder(context).data(url).allowHardware(false).size(cells * 4).build()
+    val result = context.imageLoader.execute(req) as? SuccessResult ?: return null
+    return withContext(Dispatchers.Default) {
+        runCatching {
+            val small = Bitmap.createScaledBitmap(result.drawable.toBitmap(), cells, cells, true)
+            IntArray(cells * cells).also { small.getPixels(it, 0, cells, 0, 0, cells, cells) }
+        }.getOrNull()
+    }
+}
+
+/**
+ * The song's cover as a dot matrix, alive with the music, like Glyph lights.
+ *
+ * Playing: the centre swells with the bass beat and rings of dots flash with the rest of
+ * the spectrum, low in the middle, high at the edge. Paused: the lights go off and only a
+ * faint outline of the cover stays.
+ *
+ * With [pixels] (from [loadDotPixels]) the dots take the artwork's colours; without, a
+ * pattern is drawn from [seed].
  */
 @Composable
-fun LiveDotArt(seed: String, playing: Boolean, modifier: Modifier = Modifier, cells: Int = 21, accent: Color = DwRed) {
+fun LiveDotArt(
+    seed: String, playing: Boolean, modifier: Modifier = Modifier, cells: Int = 21,
+    accent: Color = DwRed, pixels: IntArray? = null,
+) {
     val c = LocalDw.current
     val h = remember(seed) { seed.hashCode() }
     val lv = remember { Levels() }
+    // 1 = lights on, 0 = off. Fades over half a second.
+    val power by animateFloatAsState(if (playing) 1f else 0f, tween(550), label = "power")
+    val art = pixels?.takeIf { it.size == cells * cells }
 
     LaunchedEffect(playing) {
         while (true) {
@@ -67,26 +105,45 @@ fun LiveDotArt(seed: String, playing: Boolean, modifier: Modifier = Modifier, ce
         val gap = size.minDimension / n
         val r = gap * .36f
         val mid = (n - 1) / 2f
+        val maxD = if (art != null) hypot(mid, mid) + .3f else mid + .3f
         val f1 = .5f + (abs(h) % 7) / 10f
         val f2 = .2f + (abs(h / 7) % 5) / 10f
         val bass = (b[0] + b[1] + b[2]) / 3f
         val core = mid * (.35f + .13f * bass)
         val dim = c.fg.copy(alpha = .16f)
+        val off = c.fg.copy(alpha = .09f)
         for (y in 0 until n) for (x in 0 until n) {
             val d = hypot(x - mid, y - mid)
-            if (d > mid + .3f) continue
-            val w = sin(x * f1 + y * f2) + cos(y * (f1 + .15f) + h % 3)
+            if (art == null && d > mid + .3f) continue
             // Each ring listens to one band: low in the middle, high at the edge.
-            val band = ((d / (mid + .3f)) * (b.size - 1)).toInt().coerceIn(0, b.size - 1)
+            val band = ((d / maxD) * (b.size - 1)).toInt().coerceIn(0, b.size - 1)
             val lvl = b[band]
             // A per-dot threshold makes rings sparkle instead of lighting as solid circles.
             val thr = .3f + .6f * (((x * 73 + y * 151 + h) and 0xff) / 255f)
             // Crisp on/off like Glyph lights, with a short fade at the edge.
             val lit = ((lvl - thr) * 6f).coerceIn(0f, 1f)
-            val (col, scale) = when {
-                d < core -> accent to (1f + .2f * bass)
-                w > .7f -> c.fg to (1f + .18f * lvl)
-                else -> lerp(dim, if (band >= b.size - 3) accent else c.fg, lit) to (1f + .22f * lit)
+            val col: Color
+            val scale: Float
+            if (art != null) {
+                val px = Color(art[y * n + x]).copy(alpha = 1f)
+                val inCore = d < core * .8f
+                // Off: a faint, grey ghost of the artwork. On: full colour, lit dots brighten.
+                val ghost = lerp(off, px.copy(alpha = .35f), .5f)
+                // On: dots rest a little faded and flash to their full colour when lit.
+                val on = lerp(lerp(px, c.bg, .3f), px, if (inCore) bass else lit)
+                col = lerp(ghost, on, power)
+                scale = 1f + (if (inCore) .2f * bass else .24f * lit) * power
+            } else {
+                val w = sin(x * f1 + y * f2) + cos(y * (f1 + .15f) + h % 3)
+                val (onCol, sc) = when {
+                    d < core -> accent to (1f + .2f * bass)
+                    w > .7f -> c.fg to (1f + .18f * lvl)
+                    else -> lerp(dim, if (band >= b.size - 3) accent else c.fg, lit) to (1f + .22f * lit)
+                }
+                // Off: the pattern stays as a faint outline so the card isn't empty.
+                val offCol = if (onCol == dim) off else onCol.copy(alpha = if (onCol == accent) .28f else .2f)
+                col = lerp(offCol, onCol, power)
+                scale = 1f + (sc - 1f) * power
             }
             drawCircle(col, r * scale.coerceAtMost(1.35f), Offset(gap * x + gap / 2, gap * y + gap / 2))
         }

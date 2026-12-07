@@ -48,6 +48,8 @@ import app.dotwave.music.ui.MainViewModel
 import app.dotwave.music.ui.Routes
 import app.dotwave.music.ui.components.Artwork
 import app.dotwave.music.ui.components.LiveDotArt
+import app.dotwave.music.ui.components.loadDotPixels
+import androidx.compose.runtime.produceState
 import app.dotwave.music.ui.components.DwIcon
 import app.dotwave.music.ui.components.Label
 import app.dotwave.music.ui.components.RoundButton
@@ -65,6 +67,7 @@ fun NowPlayingScreen(vm: MainViewModel, nav: NavHostController) {
     val sleepEnd by SleepTimer.endsAt.collectAsStateWithLifecycle()
     val s by vm.settings.collectAsStateWithLifecycle()
     val t = p.track
+    val ctx = androidx.compose.ui.platform.LocalContext.current
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(10.dp))
@@ -79,9 +82,10 @@ fun NowPlayingScreen(vm: MainViewModel, nav: NavHostController) {
         Spacer(Modifier.height(18.dp))
 
         Box(Modifier.fillMaxWidth().aspectRatio(1f).glass(RoundedCornerShape(36.dp)).padding(26.dp), contentAlignment = Alignment.Center) {
-            if (t?.artworkUrl != null && !t.artworkUrl.startsWith("content://media/external/audio/albumart")) {
-                Artwork(t, 1000.dp, 26.dp, Modifier.fillMaxSize())
-            } else LiveDotArt(t?.id ?: "dotwave", p.isPlaying, Modifier.fillMaxSize(), cells = 21)
+            // Artwork (online or the phone's album art) drawn as dots; a generated pattern otherwise.
+            val pixels by produceState<IntArray?>(null, t?.artworkUrl) { value = loadDotPixels(ctx, t?.artworkUrl, 25) }
+            if (pixels != null) LiveDotArt(t?.id ?: "dotwave", p.isPlaying, Modifier.fillMaxSize(), cells = 25, pixels = pixels)
+            else LiveDotArt(t?.id ?: "dotwave", p.isPlaying, Modifier.fillMaxSize(), cells = 21)
         }
 
         Spacer(Modifier.height(22.dp))
