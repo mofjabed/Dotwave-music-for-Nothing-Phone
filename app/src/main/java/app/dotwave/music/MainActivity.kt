@@ -27,5 +27,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Pick up songs added to the phone while Dotwave was in the background.
         if (vm.settings.value.phoneMusic) vm.refreshPhone()
+        // Look for a new version whenever Dotwave is opened or brought back (at most every 10 minutes).
+        (application as DotwaveApp).updater.check()
     }
 }

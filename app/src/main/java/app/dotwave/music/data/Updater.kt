@@ -56,27 +56,49 @@ class Updater(private val context: Context, private val scope: CoroutineScope) {
 
     private val apkFile get() = File(context.cacheDir, "updates/Dotwave.apk")
 
-    /** [force] = user tapped "Check now"; otherwise checks at most every 6 hours. */
+    /**
+     * [force] = user tapped "Check for updates". Otherwise (app opened or brought back)
+     * checks at most every 10 minutes.
+     */
     fun check(force: Boolean = false) {
         if (job?.isActive == true) return
+        val st = _state.value
+        if (st is UpdateState.Downloading || st is UpdateState.ReadyToInstall) return
         val now = System.currentTimeMillis()
-        if (!force && now - lastCheck < 6 * 60 * 60 * 1000L) return
+        if (!force && now - lastCheck < 10 * 60 * 1000L) return
         lastCheck = now
         job = scope.launch {
             if (force) _state.value = UpdateState.Checking
-            val result = runCatching {
-                val r = Http.json.decodeFromString<Release>(Http.get(LATEST))
-                val code = r.tag.substringAfterLast('.').toIntOrNull() ?: 0
-                val apk = r.assets.firstOrNull { it.name.endsWith(".apk") }
-                if (r.draft || r.prerelease || apk == null || code <= BuildConfig.VERSION_CODE) null
-                else AppUpdate(code, r.tag.removePrefix("v"), r.body.orEmpty().trim(), apk.url, apk.size)
-            }
+            val result = runCatching { latest() }
             _state.value = result.fold(
-                onSuccess = { u -> if (u == null) UpdateState.UpToDate else UpdateState.Available(u) },
-                onFailure = { if (force) UpdateState.Failed("Couldn't check for updates. Check your internet.") else UpdateState.Idle },
+                onSuccess = { u -> if (u == null || u.versionCode <= BuildConfig.VERSION_CODE) UpdateState.UpToDate else UpdateState.Available(u) },
+                onFailure = { e ->
+                    if (force) UpdateState.Failed("Couldn't check for updates (${e.message ?: "no connection"}). Try again.")
+                    else if (st is UpdateState.Available) st else UpdateState.Idle
+                },
             )
         }
     }
+
+    /**
+     * Newest release. Tries GitHub's API first (has the size and notes); if that fails, for
+     * example because many phones share one mobile-network address and use up GitHub's
+     * limit of 60 API calls an hour, reads the version from the public "latest release" link.
+     */
+    private suspend fun latest(): AppUpdate? {
+        val api = runCatching { parseRelease(Http.get(LATEST_API)) }
+        api.getOrNull()?.let { return it }
+        val tag = withContext(Dispatchers.IO) {
+            noRedirects.newCall(Request.Builder().url(LATEST_PAGE).build()).execute().use { r ->
+                if (r.code !in 300..399) error(api.exceptionOrNull()?.message ?: "HTTP ${r.code}")
+                tagFromLocation(r.header("Location")) ?: error("no release")
+            }
+        }
+        val code = versionCodeOf(tag) ?: return null
+        return AppUpdate(code, tag.removePrefix("v"), "", "https://github.com/$REPO/releases/download/$tag/Dotwave.apk", 0)
+    }
+
+    private val noRedirects by lazy { Http.client.newBuilder().followRedirects(false).followSslRedirects(false).build() }
 
     fun download(u: AppUpdate) {
         if (job?.isActive == true) return
@@ -135,6 +157,23 @@ class Updater(private val context: Context, private val scope: CoroutineScope) {
 
     companion object {
         const val REPO = "mofjabed/Dotwave-music-for-Nothing-Phone"
-        private const val LATEST = "https://api.github.com/repos/$REPO/releases/latest"
+        private const val LATEST_API = "https://api.github.com/repos/$REPO/releases/latest"
+        private const val LATEST_PAGE = "https://github.com/$REPO/releases/latest"
+
+        /** "v1.0.12" → 12 (the workflow tags releases v1.0.<versionCode>). */
+        fun versionCodeOf(tag: String): Int? = tag.substringAfterLast('.').toIntOrNull()
+
+        /** ".../releases/tag/v1.0.12" → "v1.0.12". */
+        fun tagFromLocation(location: String?): String? =
+            location?.substringAfter("/releases/tag/", "")?.substringBefore('?')?.takeIf { it.isNotBlank() }
+
+        /** Parses GitHub's latest-release JSON. Null when it has no APK or isn't a final release. */
+        fun parseRelease(json: String): AppUpdate? {
+            val r = Http.json.decodeFromString<Release>(json)
+            val code = versionCodeOf(r.tag) ?: return null
+            val apk = r.assets.firstOrNull { it.name.endsWith(".apk") } ?: return null
+            if (r.draft || r.prerelease) return null
+            return AppUpdate(code, r.tag.removePrefix("v"), r.body.orEmpty().trim(), apk.url, apk.size)
+        }
     }
 }

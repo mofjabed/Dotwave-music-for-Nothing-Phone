@@ -39,7 +39,7 @@ fun UpdateCard(vm: MainViewModel, modifier: Modifier = Modifier) {
     val c = LocalDw.current
     val st by vm.update.collectAsStateWithLifecycle()
     val (update, sub, action, onAction) = when (val s = st) {
-        is UpdateState.Available -> Quad(s.update, "New version ready · ${s.update.sizeBytes.formatBytes()}", "Update") { vm.downloadUpdate(s.update) }
+        is UpdateState.Available -> Quad(s.update, "New version ready" + if (s.update.sizeBytes > 0) " · ${s.update.sizeBytes.formatBytes()}" else "", "Update") { vm.downloadUpdate(s.update) }
         is UpdateState.Downloading -> Quad(s.update, "Downloading · ${(s.progress * 100).toInt()}%", null) {}
         is UpdateState.ReadyToInstall -> Quad(s.update, "Downloaded. Tap Install to finish.", "Install") { vm.installUpdate() }
         is UpdateState.Failed -> if (s.update != null) Quad(s.update, s.message, "Retry") { vm.downloadUpdate(s.update) } else return
