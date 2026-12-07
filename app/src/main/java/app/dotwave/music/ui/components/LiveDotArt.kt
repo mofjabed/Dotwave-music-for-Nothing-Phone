@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,6 +26,7 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -38,6 +40,8 @@ private class Levels {
     val slow = FloatArray(AudioLevels.BANDS)
     val hit = FloatArray(AudioLevels.BANDS)
     var tick by mutableLongStateOf(0L)
+    /** 0..1, slow "breathing" of the centre while paused, like a standby light. */
+    var breath by mutableFloatStateOf(.5f)
 }
 
 /**
@@ -98,8 +102,25 @@ fun LiveDotArt(
         }
     }
 
+    // Paused: breathe the centre. Runs on frames (stops when the screen isn't visible)
+    // but only redraws about 20 times a second, which is plenty for a 4-second breath.
+    LaunchedEffect(playing) {
+        if (playing) return@LaunchedEffect
+        var last = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (now - last >= 50_000_000L) {
+                    last = now
+                    val t = (now / 1_000_000L % BREATH_MS).toFloat() / BREATH_MS
+                    lv.breath = .5f - .5f * cos(2f * PI.toFloat() * t)
+                }
+            }
+        }
+    }
+
     Canvas(modifier) {
         lv.tick // read in draw: redraw each frame without recomposing
+        val pausedCore = .16f + .26f * lv.breath // centre alpha while paused
         val b = lv.hit
         val n = cells
         val gap = size.minDimension / n
@@ -127,7 +148,7 @@ fun LiveDotArt(
                 val px = Color(art[y * n + x]).copy(alpha = 1f)
                 val inCore = d < core * .8f
                 // Off: every dot plain grey, only the centre keeps a faint touch of the artwork.
-                val ghost = if (d < mid * .35f) px.copy(alpha = .3f) else dim
+                val ghost = if (d < mid * .35f) px.copy(alpha = pausedCore) else dim
                 // On: dots rest a little faded and flash to their full colour when lit.
                 val on = lerp(lerp(px, c.bg, .3f), px, if (inCore) bass else lit)
                 col = lerp(ghost, on, power)
@@ -140,7 +161,7 @@ fun LiveDotArt(
                     else -> lerp(dim, if (band >= b.size - 3) accent else c.fg, lit) to (1f + .22f * lit)
                 }
                 // Off: all dots plain grey; only the red centre stays, faded.
-                val offCol = if (d < mid * .35f) accent.copy(alpha = .28f) else dim
+                val offCol = if (d < mid * .35f) accent.copy(alpha = pausedCore) else dim
                 col = lerp(offCol, onCol, power)
                 scale = 1f + (sc - 1f) * power
             }
@@ -148,3 +169,5 @@ fun LiveDotArt(
         }
     }
 }
+
+private const val BREATH_MS = 4000L
