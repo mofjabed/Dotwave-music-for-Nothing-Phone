@@ -47,7 +47,10 @@ jobs:
             -PversionCode=${{ github.run_number }} \
             -PversionName=1.0.${{ github.run_number }}
           cp app/build/outputs/apk/release/app-release.apk Dotwave.apk
-          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs Dotwave.apk | grep -q "CN=Dotwave, O=Dotwave" \
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          CERTS=$("$APKSIGNER" verify --print-certs Dotwave.apk)
+          echo "$CERTS" | grep "certificate DN"
+          echo "$CERTS" | grep -q "CN=Dotwave, O=Dotwave" \
             || { echo "::error::APK is not signed with the release key"; exit 1; }
 
       - uses: actions/upload-artifact@v4
