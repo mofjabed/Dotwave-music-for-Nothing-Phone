@@ -18,9 +18,14 @@ Spotify when you want it.
 
 All versions: [Releases](https://github.com/mofjabed/Dotwave-music-for-Nothing-Phone/releases).
 
-Every push to `main` builds a new APK automatically (GitHub → **Actions**).
-New versions install over the old one and keep your downloads and settings,
-because every build is signed with the same key.
+### Updates
+
+Every push to `main` builds a new release automatically (GitHub → **Actions**).
+Dotwave checks GitHub for a newer version when you open it. When one is
+ready, an **Update** card appears on Home. Tap **Update**, then **Install**.
+Your songs, downloads and settings stay. You can also check any time in
+**Settings → App updates**. The first time, Android asks you to allow
+installs from Dotwave.
 
 To add the widget: long-press your home screen → **Widgets** → **Dotwave**.
 

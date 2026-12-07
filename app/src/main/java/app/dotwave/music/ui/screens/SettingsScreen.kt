@@ -38,6 +38,7 @@ import app.dotwave.music.BuildConfig
 import app.dotwave.music.R
 import app.dotwave.music.data.StreamQuality
 import app.dotwave.music.data.ThemeMode
+import app.dotwave.music.data.UpdateState
 import app.dotwave.music.ui.BottomChromePadding
 import app.dotwave.music.ui.MainViewModel
 import app.dotwave.music.ui.Routes
@@ -116,6 +117,27 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
                 "The back lights do not flash yet. That needs Nothing's Glyph Developer Kit and an API key, which this version does not include.",
                 style = DwType.body(12), color = c.sub,
             )
+        }
+
+        Group("App updates") {
+            val up by vm.update.collectAsStateWithLifecycle()
+            val status = when (val u = up) {
+                UpdateState.Checking -> "Checking…"
+                UpdateState.UpToDate -> "You have the newest version"
+                is UpdateState.Available -> "Version ${u.update.versionName} is ready"
+                is UpdateState.Downloading -> "Downloading ${u.update.versionName} · ${(u.progress * 100).toInt()}%"
+                is UpdateState.ReadyToInstall -> "Ready to install ${u.update.versionName}"
+                is UpdateState.Failed -> u.message
+                UpdateState.Idle -> "Updates come from GitHub Releases"
+            }
+            LinkRow("Check for updates", status) {
+                when (val u = up) {
+                    is UpdateState.Available -> vm.downloadUpdate(u.update)
+                    is UpdateState.ReadyToInstall -> vm.installUpdate()
+                    is UpdateState.Downloading -> {}
+                    else -> vm.checkUpdate()
+                }
+            }
         }
 
         Group("About") {

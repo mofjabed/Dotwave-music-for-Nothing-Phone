@@ -24,6 +24,7 @@ class DotwaveApp : Application() {
     lateinit var repo: MusicRepository; private set
     lateinit var downloads: Downloads; private set
     lateinit var lyrics: LyricsApi; private set
+    lateinit var updater: app.dotwave.music.data.Updater; private set
     lateinit var settingsState: kotlinx.coroutines.flow.StateFlow<AppSettings>; private set
 
     override fun onCreate() {
@@ -35,6 +36,7 @@ class DotwaveApp : Application() {
         repo = MusicRepository(db, LocalMusic(this), Audius(), Jamendo { settingsState.value.jamendoClientId })
         downloads = Downloads(this, db.saved(), scope)
         lyrics = LyricsApi()
+        updater = app.dotwave.music.data.Updater(this, scope)
     }
 
     companion object {

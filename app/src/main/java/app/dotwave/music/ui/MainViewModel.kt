@@ -45,6 +45,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _lyrics = MutableStateFlow<Pair<String, Lyrics?>?>(null)
     val lyrics: StateFlow<Pair<String, Lyrics?>?> = _lyrics
     private var searchJob: Job? = null
+    val update: StateFlow<app.dotwave.music.data.UpdateState> = app.updater.state
+
+    init { app.updater.check() }
+
+    fun checkUpdate() = app.updater.check(force = true)
+    fun downloadUpdate(u: app.dotwave.music.data.AppUpdate) = app.updater.download(u)
+    fun installUpdate() = app.updater.install()
+    fun dismissUpdate() = app.updater.dismiss()
 
     fun storageBytes() = app.downloads.storageBytes()
 

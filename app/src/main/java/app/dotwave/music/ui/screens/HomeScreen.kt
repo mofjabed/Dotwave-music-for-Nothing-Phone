@@ -89,6 +89,7 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
         Spacer(Modifier.height(6.dp))
         Text(greeting() + if (s.userName.isNotBlank()) ", ${s.userName}" else "", style = DwType.body(28, FontWeight.Light), color = c.fg)
 
+        UpdateCard(vm, Modifier.padding(top = 16.dp))
         Spacer(Modifier.height(16.dp))
         Segmented(off, offlineAll.size) { vm.setOffline(it) }
 
