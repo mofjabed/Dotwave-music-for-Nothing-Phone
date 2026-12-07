@@ -38,7 +38,18 @@ class PlaybackService : MediaSessionService() {
         val app = application as DotwaveApp
         val http = OkHttpDataSource.Factory(Http.client)
         val dataSource = DefaultDataSource.Factory(this, http)
-        val player = ExoPlayer.Builder(this)
+        // Adds the spectrum analyser (for the dot animation) in front of the speaker.
+        val renderers = object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean,
+            ): androidx.media3.exoplayer.audio.AudioSink =
+                androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(SpectrumProcessor()))
+                    .build()
+        }
+        val player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
@@ -73,7 +84,10 @@ class PlaybackService : MediaSessionService() {
                 mediaItem?.let { item -> app.scope.launch { app.repo.recordPlay(Track.fromMediaItem(item)) } }
                 pushWidget(player)
             }
-            override fun onIsPlayingChanged(isPlaying: Boolean) = pushWidget(player)
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                AudioLevels.setPlaying(isPlaying)
+                pushWidget(player)
+            }
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = pushWidget(player)
             override fun onRepeatModeChanged(repeatMode: Int) = pushWidget(player)
             override fun onAudioSessionIdChanged(audioSessionId: Int) {

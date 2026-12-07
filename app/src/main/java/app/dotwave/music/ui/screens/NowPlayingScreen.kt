@@ -47,7 +47,7 @@ import app.dotwave.music.playback.SleepTimer
 import app.dotwave.music.ui.MainViewModel
 import app.dotwave.music.ui.Routes
 import app.dotwave.music.ui.components.Artwork
-import app.dotwave.music.ui.components.DotArt
+import app.dotwave.music.ui.components.LiveDotArt
 import app.dotwave.music.ui.components.DwIcon
 import app.dotwave.music.ui.components.Label
 import app.dotwave.music.ui.components.RoundButton
@@ -81,7 +81,7 @@ fun NowPlayingScreen(vm: MainViewModel, nav: NavHostController) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).glass(RoundedCornerShape(36.dp)).padding(26.dp), contentAlignment = Alignment.Center) {
             if (t?.artworkUrl != null && !t.artworkUrl.startsWith("content://media/external/audio/albumart")) {
                 Artwork(t, 1000.dp, 26.dp, Modifier.fillMaxSize())
-            } else DotArt(t?.id ?: "dotwave", Modifier.fillMaxSize(), cells = 21)
+            } else LiveDotArt(t?.id ?: "dotwave", p.isPlaying, Modifier.fillMaxSize(), cells = 21)
         }
 
         Spacer(Modifier.height(22.dp))
