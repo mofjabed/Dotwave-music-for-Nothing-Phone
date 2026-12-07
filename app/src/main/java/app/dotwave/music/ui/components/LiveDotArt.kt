@@ -27,10 +27,8 @@ import coil.request.SuccessResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.sin
 
 /** Holds smoothed band levels; [tick] changes every frame so only the drawing reruns. */
 private class Levels {
@@ -69,7 +67,7 @@ suspend fun loadDotPixels(context: Context, url: String?, cells: Int): IntArray?
  * faint outline of the cover stays.
  *
  * With [pixels] (from [loadDotPixels]) the dots take the artwork's colours; without, a
- * pattern is drawn from [seed].
+ * plain dot circle (with [seed] varying which dots sparkle).
  */
 @Composable
 fun LiveDotArt(
@@ -128,8 +126,6 @@ fun LiveDotArt(
         val r = gap * .36f
         val mid = (n - 1) / 2f
         val maxD = if (art != null) hypot(mid, mid) + .3f else mid + .3f
-        val f1 = .5f + (abs(h) % 7) / 10f
-        val f2 = .2f + (abs(h / 7) % 5) / 10f
         val bass = (b[0] + b[1] + b[2]) / 3f
         // How loud the music is right now (0 = silence). Lights only come on with sound.
         val e = lv.bands
@@ -162,11 +158,9 @@ fun LiveDotArt(
                 col = lerp(ghost, on, power)
                 scale = 1f + (if (inCore) .2f * bass else .24f * lit) * power
             } else {
-                val w = sin(x * f1 + y * f2) + cos(y * (f1 + .15f) + h % 3)
                 val (onCol, sc) = when {
                     // Every light follows the sound: silent → grey like paused, loud → full.
                     d < core -> lerp(accent.copy(alpha = .16f), accent, maxOf(bassE, bass)) to (1f + .2f * bass)
-                    w > .7f -> lerp(dim, c.fg, maxOf(loud, lit)) to (1f + .18f * lvl)
                     else -> lerp(dim, if (band >= b.size - 3) accent else c.fg, lit) to (1f + .22f * lit)
                 }
                 // Off: all dots plain grey; only the red centre stays, faded.
