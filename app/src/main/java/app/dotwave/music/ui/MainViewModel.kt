@@ -56,6 +56,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun storageBytes() = app.downloads.storageBytes()
 
+    // Recently played: remove one, clear all, and a short-lived undo.
+    private val _recentUndo = MutableStateFlow<String?>(null)
+    /** Message for the undo bar ("Removed …"), or null when there is nothing to undo. */
+    val recentUndo: StateFlow<String?> = _recentUndo
+    private var undoEntries: List<app.dotwave.music.data.db.HistoryEntry> = emptyList()
+    private var undoJob: Job? = null
+
+    fun removeRecent(t: Track) = viewModelScope.launch { offerUndo(repo.removeRecent(t.id), "Removed “${t.title}”") }
+    fun clearRecent() = viewModelScope.launch { offerUndo(repo.clearRecent(), "Recently played cleared") }
+    fun undoRecent() {
+        val e = undoEntries
+        undoEntries = emptyList(); undoJob?.cancel(); _recentUndo.value = null
+        viewModelScope.launch { repo.restoreRecent(e) }
+    }
+
+    private fun offerUndo(removed: List<app.dotwave.music.data.db.HistoryEntry>, message: String) {
+        if (removed.isEmpty()) return
+        // A second removal while the bar is up adds to what one tap on Undo brings back.
+        undoEntries = if (_recentUndo.value != null) undoEntries + removed else removed
+        _recentUndo.value = message
+        undoJob?.cancel()
+        undoJob = viewModelScope.launch { delay(5000); _recentUndo.value = null; undoEntries = emptyList() }
+    }
+
     fun refreshPhone() = viewModelScope.launch { repo.refreshPhone() }
 
     fun loadOnline(genre: String? = _online.value.genre, force: Boolean = false) {

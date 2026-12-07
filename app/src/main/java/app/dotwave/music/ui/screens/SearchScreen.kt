@@ -1,6 +1,11 @@
 package app.dotwave.music.ui.screens
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +50,7 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
     val st by vm.search.collectAsStateWithLifecycle()
     val player by vm.playerUi.collectAsStateWithLifecycle()
     val recent by vm.recent.collectAsStateWithLifecycle()
+    val undo by vm.recentUndo.collectAsStateWithLifecycle()
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
@@ -65,10 +71,26 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
             Spacer(Modifier.height(18.dp))
         }
         if (st.query.isBlank()) {
+            undo?.let { msg -> item(key = "undo") { UndoBar(msg, vm::undoRecent); Spacer(Modifier.height(12.dp)) } }
             if (recent.isNotEmpty()) {
-                item { Label("Recently played"); Spacer(Modifier.height(6.dp)) }
-                itemsIndexed(recent.take(12), key = { _, t -> "r" + t.id }) { i, t -> TrackRow(t, { vm.play(recent, i) }, playing = player.track?.id == t.id) }
-            } else item { EmptyState("Find any song", "Search your phone, your downloads and free online music at once.") }
+                item(key = "recentHeader") {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Label("Recently played", Modifier.weight(1f))
+                        Text(
+                            "CLEAR ALL", style = DwType.label(10), color = c.redText,
+                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { vm.clearRecent() }.padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                itemsIndexed(recent.take(12), key = { _, t -> "r" + t.id }) { i, t ->
+                    TrackRow(t, { vm.play(recent, i) }, Modifier.animateItem(), playing = player.track?.id == t.id, trailing = {
+                        Box(
+                            Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = "Remove from recently played") { vm.removeRecent(t) },
+                            contentAlignment = Alignment.Center,
+                        ) { DwIcon(R.drawable.ic_close, c.sub, 16.dp) }
+                    })
+                }
+            } else if (undo == null) item { EmptyState("Find any song", "Search your phone, your downloads and free online music at once.") }
             return@LazyColumn
         }
         if (st.offline.isNotEmpty()) {
@@ -90,5 +112,21 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
         itemsIndexed(st.online, key = { _, t -> "n" + t.id }) { i, t ->
             TrackRow(t, { vm.play(st.online, i) }, playing = player.track?.id == t.id, subtitle = "${t.artist} · ${t.source.label}", trailing = { DownloadButton(t, vm) })
         }
+    }
+}
+
+/** "Removed …  UNDO" bar shown for a few seconds after removing from Recently played. */
+@Composable
+private fun UndoBar(message: String, onUndo: () -> Unit) {
+    val c = LocalDw.current
+    Row(
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp)).padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(message, style = DwType.body(13), color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(
+            "UNDO", style = DwType.label(10), color = c.redText,
+            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onUndo).padding(horizontal = 12.dp, vertical = 10.dp),
+        )
     }
 }

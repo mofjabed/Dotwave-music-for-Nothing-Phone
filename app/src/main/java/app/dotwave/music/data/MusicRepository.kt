@@ -77,6 +77,15 @@ class MusicRepository(
         db.history().trim()
     }
 
+    /** Removes one song from Recently played. Returns what was removed, for undo. */
+    suspend fun removeRecent(id: String): List<HistoryEntry> =
+        listOfNotNull(db.history().get(id)).also { db.history().delete(id) }
+
+    /** Empties Recently played. Returns what was removed, for undo. */
+    suspend fun clearRecent(): List<HistoryEntry> = db.history().all().also { db.history().clear() }
+
+    suspend fun restoreRecent(entries: List<HistoryEntry>) { if (entries.isNotEmpty()) db.history().addAll(entries) }
+
     private fun <T> interleave(a: List<T>, b: List<T>): List<T> {
         val out = ArrayList<T>(a.size + b.size)
         for (i in 0 until maxOf(a.size, b.size)) { a.getOrNull(i)?.let(out::add); b.getOrNull(i)?.let(out::add) }

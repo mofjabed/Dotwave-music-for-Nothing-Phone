@@ -90,6 +90,21 @@ interface HistoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun add(e: HistoryEntry)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addAll(e: List<HistoryEntry>)
+
+    @Query("SELECT * FROM history WHERE id = :id")
+    suspend fun get(id: String): HistoryEntry?
+
+    @Query("SELECT * FROM history")
+    suspend fun all(): List<HistoryEntry>
+
+    @Query("DELETE FROM history WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM history")
+    suspend fun clear()
+
     @Query("DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY playedAt DESC LIMIT 200)")
     suspend fun trim()
 }
