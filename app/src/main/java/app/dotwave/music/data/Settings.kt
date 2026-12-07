@@ -33,6 +33,10 @@ data class AppSettings(
     val eqPreset: String = "Flat",
     val eqBands: String = "",
     val userName: String = "",
+    /** Playback speed, 0.5–2.0. */
+    val speed: Float = 1f,
+    /** Pitch shift in semitones, -6..+6. */
+    val pitchSemitones: Int = 0,
 )
 
 class SettingsStore(private val context: Context) {
@@ -53,6 +57,8 @@ class SettingsStore(private val context: Context) {
         val eqPreset = stringPreferencesKey("eq_preset")
         val eqBands = stringPreferencesKey("eq_bands")
         val name = stringPreferencesKey("name")
+        val speed = androidx.datastore.preferences.core.floatPreferencesKey("speed")
+        val pitch = intPreferencesKey("pitch")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p: Preferences ->
@@ -74,6 +80,8 @@ class SettingsStore(private val context: Context) {
             eqPreset = p[K.eqPreset] ?: "Flat",
             eqBands = p[K.eqBands] ?: "",
             userName = p[K.name] ?: "",
+            speed = (p[K.speed] ?: 1f).coerceIn(.5f, 2f),
+            pitchSemitones = (p[K.pitch] ?: 0).coerceIn(-6, 6),
         )
     }
 
@@ -92,5 +100,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setEq(enabled: Boolean, preset: String, bands: String) = context.dataStore.edit {
         it[K.eqOn] = enabled; it[K.eqPreset] = preset; it[K.eqBands] = bands
     }
+    suspend fun setSpeed(v: Float) = context.dataStore.edit { it[K.speed] = v.coerceIn(.5f, 2f) }
+    suspend fun setPitch(v: Int) = context.dataStore.edit { it[K.pitch] = v.coerceIn(-6, 6) }
     suspend fun setUserName(v: String) = context.dataStore.edit { it[K.name] = v.trim() }
 }

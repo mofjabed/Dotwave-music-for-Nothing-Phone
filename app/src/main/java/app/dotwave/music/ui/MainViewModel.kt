@@ -112,6 +112,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setQuality(v: StreamQuality) = viewModelScope.launch { app.settings.setQuality(v); _online.value = OnlineState() }
     fun setSleepMinutes(v: Int) = viewModelScope.launch { app.settings.setSleepMinutes(v) }
     fun setGlyph(v: Boolean) = viewModelScope.launch { app.settings.setGlyph(v) }
+    fun setSpeed(v: Float) = viewModelScope.launch { app.settings.setSpeed(v) }
+    fun setPitch(v: Int) = viewModelScope.launch { app.settings.setPitch(v) }
     fun setUserName(v: String) = viewModelScope.launch { app.settings.setUserName(v) }
     fun saveEq() = viewModelScope.launch {
         val st = AudioFx.state.value

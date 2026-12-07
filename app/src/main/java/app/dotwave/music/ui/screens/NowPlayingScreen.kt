@@ -99,8 +99,17 @@ fun NowPlayingScreen(vm: MainViewModel, nav: NavHostController) {
 
         Spacer(Modifier.height(18.dp))
         Waveform(t?.id ?: "", p.positionMs, p.durationMs) { vm.player.seekTo(it) }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Label(p.positionMs.formatDuration(), modifier = Modifier.weight(1f))
+            // Shown only when speed or pitch is changed; tap to adjust.
+            if (abs(s.speed - 1f) > .01f || s.pitchSemitones != 0) {
+                val tag = listOfNotNull(
+                    "%.2f×".format(s.speed).takeIf { abs(s.speed - 1f) > .01f },
+                    ("%+d".format(s.pitchSemitones) + " pitch").takeIf { s.pitchSemitones != 0 },
+                ).joinToString(" · ")
+                Label(tag, color = c.redText, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { nav.navigate(Routes.EQ) }.padding(horizontal = 8.dp, vertical = 2.dp))
+                Spacer(Modifier.weight(1f))
+            }
             Label("-" + (p.durationMs - p.positionMs).coerceAtLeast(0).formatDuration())
         }
 

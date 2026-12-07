@@ -19,6 +19,8 @@ object SleepTimer {
 
     /** Set by the playback service: what to do when time is up. */
     @Volatile var onFire: (() -> Unit)? = null
+    /** Set by the playback service: player volume 0..1, used to fade out before stopping. */
+    @Volatile var onVolume: ((Float) -> Unit)? = null
     /** Called whenever the timer changes, e.g. to refresh the home-screen widget. */
     @Volatile var onChange: (() -> Unit)? = null
 
@@ -29,10 +31,21 @@ object SleepTimer {
         val end = System.currentTimeMillis() + minutes * 60_000L
         _endsAt.value = end
         job = scope.launch {
-            delay(minutes * 60_000L)
-            _endsAt.value = null
-            onFire?.invoke()
-            onChange?.invoke()
+            try {
+                // Play normally, then fade the volume out over the last 30 seconds.
+                delay((end - System.currentTimeMillis() - FADE_MS).coerceAtLeast(0))
+                while (true) {
+                    val left = end - System.currentTimeMillis()
+                    if (left <= 0) break
+                    onVolume?.invoke((left.toFloat() / FADE_MS).coerceIn(0f, 1f))
+                    delay(200)
+                }
+                _endsAt.value = null
+                onFire?.invoke()
+                onChange?.invoke()
+            } finally {
+                onVolume?.invoke(1f) // back to full volume for next time (also on cancel)
+            }
         }
         onChange?.invoke()
     }
@@ -45,4 +58,6 @@ object SleepTimer {
     }
 
     fun toggle(minutes: Int) = if (isOn) cancel() else start(minutes)
+
+    private const val FADE_MS = 30_000L
 }
