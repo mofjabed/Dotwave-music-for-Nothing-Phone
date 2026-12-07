@@ -22,4 +22,10 @@ class MainActivity : ComponentActivity() {
             DotwaveTheme(settings.theme) { DotwaveRoot(vm) }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        // Pick up songs added to the phone while Dotwave was in the background.
+        if (vm.settings.value.phoneMusic) vm.refreshPhone()
+    }
 }

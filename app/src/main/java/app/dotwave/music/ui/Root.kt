@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,6 +88,8 @@ fun DotwaveRoot(vm: MainViewModel) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     if (!settings.loaded) { Box(Modifier.fillMaxSize().background(LocalDw.current.bg)); return }
     val nav = rememberNavController()
+    // Decide the first screen once, so finishing onboarding doesn't rebuild the graph.
+    val start = remember { if (settings.onboarded) Routes.HOME else Routes.WELCOME }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val player by vm.playerUi.collectAsStateWithLifecycle()
@@ -95,7 +98,7 @@ fun DotwaveRoot(vm: MainViewModel) {
     LaunchedEffect(settings.phoneMusic) { if (settings.phoneMusic) vm.refreshPhone() }
 
     DwBackground(glow = route != Routes.PLAYER) {
-        NavHost(nav, startDestination = if (settings.onboarded) Routes.HOME else Routes.WELCOME, modifier = Modifier.fillMaxSize()) {
+        NavHost(nav, startDestination = start, modifier = Modifier.fillMaxSize()) {
             composable(Routes.WELCOME) { WelcomeScreen(vm) { nav.navigate(Routes.HOME) { popUpTo(Routes.WELCOME) { inclusive = true } } } }
             composable(Routes.HOME) { HomeScreen(vm, nav) }
             composable(Routes.EXPLORE) { ExploreScreen(vm, nav) }
@@ -122,6 +125,21 @@ fun DotwaveRoot(vm: MainViewModel) {
     }
 }
 
+/**
+ * Bottom-bar navigation. Every tab sits directly on top of Home, so tapping a tab
+ * from any screen (Settings, Downloads, Sources, …) clears what was opened on top.
+ */
+fun navigateToTab(nav: NavHostController, route: String) {
+    if (route == Routes.HOME) {
+        if (!nav.popBackStack(Routes.HOME, inclusive = false)) nav.navigate(Routes.HOME) { launchSingleTop = true }
+        return
+    }
+    nav.navigate(route) {
+        popUpTo(Routes.HOME) { inclusive = false }
+        launchSingleTop = true
+    }
+}
+
 /** Space the floating mini player + nav take at the bottom of scrolling screens. */
 val BottomChromePadding = 190.dp
 
@@ -135,13 +153,7 @@ private fun NavBar(route: String?, nav: NavHostController) {
     ) {
         tabs.forEach { (r, label, icon) ->
             val active = route == r
-            val go = {
-                if (!active) nav.navigate(r) {
-                    popUpTo(Routes.HOME) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }
+            val go = { navigateToTab(nav, r) }
             if (active) {
                 Row(
                     Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(c.activeBg).padding(horizontal = 18.dp),
@@ -174,10 +186,6 @@ private fun MiniPlayer(vm: MainViewModel, onOpen: () -> Unit) {
                 Text(t.title, style = DwType.body(14, FontWeight.Medium), color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(t.artist, style = DwType.body(12), color = c.sub, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (t.isOffline) {
-                        Spacer(Modifier.width(6.dp))
-                        Text("✓ SAVED", style = DwType.label(8), color = c.fg, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(c.dim).padding(horizontal = 6.dp, vertical = 2.dp))
-                    }
                 }
             }
             Box(Modifier.size(44.dp).clip(CircleShape).clickable { vm.player.toggle() }, contentAlignment = Alignment.Center) {

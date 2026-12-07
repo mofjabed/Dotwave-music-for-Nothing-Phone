@@ -58,6 +58,10 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
     var name by rememberSaveable(s.userName) { mutableStateOf(s.userName) }
     var storage by remember { mutableLongStateOf(0L) }
     var about by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val open: (String) -> Unit = { url ->
+        runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+    }
     LaunchedEffect(Unit) { storage = vm.storageBytes() }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
@@ -141,13 +145,26 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
         }
 
         Group("About") {
-            LinkRow("Licenses", "Open-source software and fonts used") { about = true }
-            Divider()
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                Text("Version", style = DwType.body(15), color = c.fg, modifier = Modifier.weight(1f))
-                Label(BuildConfig.VERSION_NAME, color = c.fg, size = 11)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                app.dotwave.music.ui.components.DotMark(44.dp)
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("dotwave", style = DwType.dot(26), color = c.fg)
+                    Text("Made by ${BuildConfig.DEVELOPER}", style = DwType.body(13, FontWeight.Medium), color = c.fg)
+                }
             }
-            Text("© 2026 Dotwave. All rights reserved.", style = DwType.body(12), color = c.sub)
+            Divider()
+            InfoRow("Version", BuildConfig.VERSION_NAME)
+            InfoRow("Build", "#${BuildConfig.VERSION_CODE} · ${BuildConfig.BUILD_DATE}")
+            InfoRow("Commit", BuildConfig.GIT_SHA)
+            Divider()
+            LinkRow("Source code", "github.com/${BuildConfig.DEVELOPER}") { open(BuildConfig.REPO_URL) }
+            Divider()
+            LinkRow("Report a problem", "Open an issue on GitHub") { open(BuildConfig.REPO_URL + "/issues") }
+            Divider()
+            LinkRow("Licenses", "Open-source software and fonts used") { about = true }
+            Spacer(Modifier.height(12.dp))
+            Text("© 2026 ${BuildConfig.DEVELOPER}. All rights reserved.", style = DwType.body(12), color = c.sub)
         }
         Spacer(Modifier.height(BottomChromePadding))
     }
@@ -179,6 +196,15 @@ private fun Divider() {
     Spacer(Modifier.height(12.dp))
     androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
     Spacer(Modifier.height(12.dp))
+}
+
+@Composable
+private fun InfoRow(title: String, value: String) {
+    val c = LocalDw.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = DwType.body(14), color = c.sub, modifier = Modifier.weight(1f))
+        Text(value, style = DwType.label(11), color = c.fg)
+    }
 }
 
 @Composable

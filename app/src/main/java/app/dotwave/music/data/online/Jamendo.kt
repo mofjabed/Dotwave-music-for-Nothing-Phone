@@ -10,7 +10,7 @@ import java.net.URLEncoder
  * Jamendo: Creative Commons music. Needs a free client id from https://devportal.jamendo.com
  * (paste it in Settings → Sources). Downloads only where the licence allows.
  */
-class Jamendo(private val clientId: () -> String) {
+class Jamendo(private val clientId: () -> String, private val dataSaver: () -> Boolean = { false }) {
     @Serializable private data class Res(val results: List<T> = emptyList())
     @Serializable private data class T(
         val id: String,
@@ -42,7 +42,7 @@ class Jamendo(private val clientId: () -> String) {
 
     private suspend fun call(params: String): List<Track> {
         if (!enabled) return emptyList()
-        val body = Http.get("https://api.jamendo.com/v3.0/tracks/?client_id=${clientId()}&format=json&audioformat=mp32&$params")
+        val body = Http.get("https://api.jamendo.com/v3.0/tracks/?client_id=${clientId()}&format=json&audioformat=${if (dataSaver()) "mp31" else "mp32"}&$params")
         return map(Http.json.decodeFromString<Res>(body).results)
     }
 

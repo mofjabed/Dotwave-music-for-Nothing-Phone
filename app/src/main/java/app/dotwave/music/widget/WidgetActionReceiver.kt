@@ -40,7 +40,11 @@ class WidgetActionReceiver : BroadcastReceiver() {
         val future = MediaController.Builder(context, token).buildAsync()
         future.addListener({
             val c = runCatching { future.get() }.getOrNull()
-            if (c != null) {
+            if (c != null && c.mediaItemCount == 0 && action != SLEEP) {
+                // Queue was lost (app closed): open Dotwave so the user can pick music.
+                c.release(); pending.finish()
+                context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } else if (c != null) {
                 when (action) {
                     PLAY -> if (c.isPlaying) c.pause() else { if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() }
                     NEXT -> c.seekToNext()

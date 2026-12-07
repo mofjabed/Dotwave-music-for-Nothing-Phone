@@ -80,7 +80,13 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
         }
         item { Label("Free online" + if (st.online.isNotEmpty()) " · ${st.online.size}" else ""); Spacer(Modifier.height(6.dp)) }
         if (st.loading) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = DwRed) } }
-        else if (st.online.isEmpty()) item { Text("No online results.", style = DwType.body(13), color = c.sub) }
+        else if (st.online.isEmpty()) item {
+            val s by vm.settings.collectAsStateWithLifecycle()
+            Text(
+                when { s.offlineMode -> "Offline mode is on. Switch to Online on Home to search free music."; !s.freeMusic -> "Free music is off in Settings → Sources."; else -> "No online results." },
+                style = DwType.body(13), color = c.sub,
+            )
+        }
         itemsIndexed(st.online, key = { _, t -> "n" + t.id }) { i, t ->
             TrackRow(t, { vm.play(st.online, i) }, playing = player.track?.id == t.id, subtitle = "${t.artist} · ${t.source.label}", trailing = { DownloadButton(t, vm) })
         }

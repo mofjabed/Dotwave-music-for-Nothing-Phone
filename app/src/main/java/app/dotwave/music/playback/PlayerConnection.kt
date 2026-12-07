@@ -13,6 +13,7 @@ import app.dotwave.music.model.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,15 +46,22 @@ class PlayerConnection private constructor(private val context: Context) {
         override fun onEvents(player: Player, events: Player.Events) = publish()
     }
 
-    fun connect() {
-        if (controller != null) return
-        scope.launch {
+    private var connecting: kotlinx.coroutines.Deferred<MediaController?>? = null
+
+    fun connect() { scope.launch { controller() } }
+
+    /** Returns a connected controller, connecting (or reconnecting) when needed. */
+    private suspend fun controller(): MediaController? {
+        controller?.let { if (it.isConnected) return it; it.release(); controller = null }
+        val pending = connecting?.takeIf { it.isActive } ?: scope.async {
             val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-            val c = runCatching { MediaController.Builder(context, token).buildAsync().await() }.getOrNull() ?: return@launch
+            val c = runCatching { MediaController.Builder(context, token).buildAsync().await() }.getOrNull()
+            c?.addListener(listener)
             controller = c
-            c.addListener(listener)
-            publish()
-        }
+            c?.let { publish() }
+            c
+        }.also { connecting = it }
+        return pending.await()
     }
 
     private fun publish() {
@@ -89,7 +97,7 @@ class PlayerConnection private constructor(private val context: Context) {
             val resolved = tracks.map { app.repo.resolve(it) }.filter { !offline || it.isOffline }
             if (resolved.isEmpty()) return@launch
             val idx = resolved.indexOfFirst { it.id == startId }.coerceAtLeast(0)
-            val c = controller ?: run { connect(); delay(600); controller } ?: return@launch
+            val c = controller() ?: return@launch
             c.shuffleModeEnabled = shuffle
             c.setMediaItems(resolved.map(Track::toMediaItem), if (shuffle) 0 else idx, 0)
             c.prepare()
@@ -98,37 +106,39 @@ class PlayerConnection private constructor(private val context: Context) {
     }
 
     fun playNext(t: Track) = scope.launch {
-        val c = controller ?: return@launch
+        val c = controller() ?: return@launch
         val r = DotwaveApp.instance.repo.resolve(t)
         if (c.mediaItemCount == 0) { play(listOf(r)); return@launch }
         c.addMediaItem(c.currentMediaItemIndex + 1, r.toMediaItem())
     }
 
     fun addToQueue(t: Track) = scope.launch {
-        val c = controller ?: return@launch
+        val c = controller() ?: return@launch
         val r = DotwaveApp.instance.repo.resolve(t)
         if (c.mediaItemCount == 0) play(listOf(r)) else c.addMediaItem(r.toMediaItem())
     }
 
-    fun toggle() { controller?.let { if (it.isPlaying) it.pause() else { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() } } }
-    fun next() { controller?.seekToNext() }
-    fun previous() { controller?.seekToPrevious() }
-    fun seekTo(ms: Long) { controller?.seekTo(ms); publishPosition() }
-    fun skipTo(index: Int) { controller?.seekToDefaultPosition(index) }
-    fun toggleShuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
-    fun cycleRepeat() {
-        controller?.let {
-            it.repeatMode = when (it.repeatMode) {
-                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                else -> Player.REPEAT_MODE_OFF
-            }
+    /** Runs [block] on a connected controller, reconnecting first if the service was stopped. */
+    private fun withController(block: (MediaController) -> Unit) {
+        val c = controller
+        if (c != null && c.isConnected) block(c) else scope.launch { controller()?.let(block) }
+    }
+
+    fun toggle() = withController { if (it.isPlaying) it.pause() else { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() } }
+    fun next() = withController { it.seekToNext() }
+    fun previous() = withController { it.seekToPrevious() }
+    fun seekTo(ms: Long) = withController { it.seekTo(ms); publishPosition() }
+    fun skipTo(index: Int) = withController { it.seekToDefaultPosition(index); it.play() }
+    fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    fun cycleRepeat() = withController {
+        it.repeatMode = when (it.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
         }
     }
-    fun toggleSleep() {
-        val c = controller
-        if (c != null) c.sendCustomCommand(SessionCommand(PlaybackService.CMD_SLEEP_TOGGLE, Bundle.EMPTY), Bundle.EMPTY)
-        else SleepTimer.toggle(DotwaveApp.instance.settingsState.value.sleepMinutes)
+    fun toggleSleep() = withController {
+        it.sendCustomCommand(SessionCommand(PlaybackService.CMD_SLEEP_TOGGLE, Bundle.EMPTY), Bundle.EMPTY)
     }
 
     companion object {

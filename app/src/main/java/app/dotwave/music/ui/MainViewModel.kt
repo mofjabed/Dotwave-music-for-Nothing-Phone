@@ -109,7 +109,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setJamendo(v: Boolean) = viewModelScope.launch { app.settings.setJamendo(v) }
     fun setJamendoId(v: String) = viewModelScope.launch { app.settings.setJamendoClientId(v); _online.value = OnlineState() }
     fun setSpotify(v: Boolean) = viewModelScope.launch { app.settings.setSpotify(v) }
-    fun setQuality(v: StreamQuality) = viewModelScope.launch { app.settings.setQuality(v) }
+    fun setQuality(v: StreamQuality) = viewModelScope.launch { app.settings.setQuality(v); _online.value = OnlineState() }
     fun setSleepMinutes(v: Int) = viewModelScope.launch { app.settings.setSleepMinutes(v) }
     fun setGlyph(v: Boolean) = viewModelScope.launch { app.settings.setGlyph(v) }
     fun setUserName(v: String) = viewModelScope.launch { app.settings.setUserName(v) }

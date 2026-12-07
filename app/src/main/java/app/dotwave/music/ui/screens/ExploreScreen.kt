@@ -106,7 +106,7 @@ fun ExploreScreen(vm: MainViewModel, nav: NavHostController) {
         }
         when {
             online.loading -> item { Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = DwRed) } }
-            online.error != null -> item { EmptyState("Can't load right now", online.error!!, Modifier.clickable { vm.loadOnline(force = true) }) }
+            online.error != null -> item { EmptyState("Can't load right now", online.error!! + " Tap to try again.", Modifier.clickable { vm.loadOnline(force = true) }) }
             else -> itemsIndexed(online.tracks, key = { _, t -> t.id }) { i, t ->
                 TrackRow(
                     t, onClick = { vm.play(online.tracks, i) }, playing = player.track?.id == t.id,

@@ -62,7 +62,7 @@ class NowPlayingWidget : AppWidgetProvider() {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 )
                 setOnClickPendingIntent(R.id.w_card, open)
-                setOnClickPendingIntent(R.id.w_play, action(ctx, WidgetActionReceiver.PLAY, 10))
+                setOnClickPendingIntent(R.id.w_play, if (s.title == null) open else action(ctx, WidgetActionReceiver.PLAY, 10))
                 setOnClickPendingIntent(R.id.w_next, action(ctx, WidgetActionReceiver.NEXT, 11))
                 setOnClickPendingIntent(R.id.w_prev, action(ctx, WidgetActionReceiver.PREV, 12))
                 setOnClickPendingIntent(R.id.w_shuffle, action(ctx, WidgetActionReceiver.SHUFFLE, 13))

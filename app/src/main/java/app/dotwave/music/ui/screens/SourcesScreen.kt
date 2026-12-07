@@ -47,6 +47,12 @@ import app.dotwave.music.ui.theme.LocalDw
 
 private const val SPOTIFY = "com.spotify.music"
 
+private val audioPermission =
+    if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO else android.Manifest.permission.READ_EXTERNAL_STORAGE
+
+private fun granted(ctx: android.content.Context) =
+    androidx.core.content.ContextCompat.checkSelfPermission(ctx, audioPermission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
 @Composable
 fun SourcesScreen(vm: MainViewModel, nav: NavHostController) {
     val c = LocalDw.current
@@ -54,6 +60,15 @@ fun SourcesScreen(vm: MainViewModel, nav: NavHostController) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val phone by vm.phone.collectAsStateWithLifecycle()
     var key by rememberSaveable(s.jamendoClientId) { mutableStateOf(s.jamendoClientId) }
+    var hasAudio by remember { mutableStateOf(granted(ctx)) }
+    var askedOnce by rememberSaveable { mutableStateOf(false) }
+    val askAudio = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { ok -> hasAudio = ok; if (ok) { askedOnce = false; vm.refreshPhone() } }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        hasAudio = granted(ctx); if (hasAudio) vm.refreshPhone()
+        onPauseOrDispose { }
+    }
     val spotifyInstalled = remember { runCatching { ctx.packageManager.getPackageInfo(SPOTIFY, 0); true }.getOrDefault(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
@@ -63,7 +78,19 @@ fun SourcesScreen(vm: MainViewModel, nav: NavHostController) {
         Spacer(Modifier.height(20.dp))
 
         Card(R.drawable.ic_phone) {
-            SwitchRow("My music", "${phone.size} songs found on this phone", s.phoneMusic, { vm.setPhoneMusic(it); if (it) vm.refreshPhone() })
+            SwitchRow("My music", if (hasAudio) "${phone.size} songs found on this phone" else "Dotwave can't see your music yet", s.phoneMusic, { vm.setPhoneMusic(it); if (it) vm.refreshPhone() })
+            if (s.phoneMusic && !hasAudio) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Allow music access to play songs saved on this phone.", style = DwType.body(12), color = c.sub, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    Pill(if (askedOnce) "Open settings" else "Allow") {
+                        if (askedOnce) runCatching {
+                            ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+                        } else { askedOnce = true; askAudio.launch(audioPermission) }
+                    }
+                }
+            }
         }
 
         Card(R.drawable.ic_globe) {

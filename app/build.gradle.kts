@@ -1,3 +1,5 @@
+import java.time.LocalDate
+import java.time.ZoneOffset
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -20,6 +22,13 @@ android {
         targetSdk = 35
         versionCode = vCode
         versionName = vName
+        // Build info shown in Settings → About.
+        val sha = (System.getenv("GITHUB_SHA") ?: "local").take(7)
+        val date = LocalDate.now(ZoneOffset.UTC).toString()
+        buildConfigField("String", "GIT_SHA", "\"$sha\"")
+        buildConfigField("String", "BUILD_DATE", "\"$date\"")
+        buildConfigField("String", "DEVELOPER", "\"mofjabed\"")
+        buildConfigField("String", "REPO_URL", "\"https://github.com/mofjabed/Dotwave-music-for-Nothing-Phone\"")
     }
 
     // Release signing key comes from the environment (GitHub Actions secrets) and is
@@ -54,6 +63,11 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Optional mirror for Robolectric's Android jars (set ROBOLECTRIC_REPO when Maven Central rate-limits).
+        unitTests.all { t -> System.getenv("ROBOLECTRIC_REPO")?.let { t.systemProperty("robolectric.dependency.repo.url", it) } }
+    }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 }
 
@@ -86,4 +100,7 @@ dependencies {
     implementation(libs.coil.compose)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.navigation.testing)
+    testImplementation(libs.androidx.test.core)
 }

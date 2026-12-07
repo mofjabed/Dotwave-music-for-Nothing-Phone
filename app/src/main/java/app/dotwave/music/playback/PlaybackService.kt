@@ -110,6 +110,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        // The queue goes away with the service: show "nothing playing" so the widget opens the app.
+        WidgetState.save(this, title = null, artist = null, playing = false, shuffle = false, repeat = false, offline = false)
+        NowPlayingWidget.updateAll(this)
         SleepTimer.onFire = null
         SleepTimer.onChange = null
         AudioFx.release()

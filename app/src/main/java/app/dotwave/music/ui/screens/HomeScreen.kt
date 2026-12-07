@@ -41,6 +41,7 @@ import app.dotwave.music.model.formatDuration
 import app.dotwave.music.ui.BottomChromePadding
 import app.dotwave.music.ui.MainViewModel
 import app.dotwave.music.ui.Routes
+import app.dotwave.music.ui.navigateToTab
 import app.dotwave.music.ui.components.Artwork
 import app.dotwave.music.ui.components.DotArt
 import app.dotwave.music.ui.components.DotMark
@@ -116,9 +117,13 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
         }
 
         Spacer(Modifier.height(22.dp))
-        SectionHeader("Your downloads", action = "See all", onAction = { nav.navigate(Routes.DOWNLOADS) })
-        Spacer(Modifier.height(12.dp))
         val dlRow = if (downloads.isNotEmpty()) downloads else phone
+        val showingPhone = downloads.isEmpty() && phone.isNotEmpty()
+        SectionHeader(
+            if (showingPhone) "On this phone" else "Your downloads", action = "See all",
+            onAction = { if (showingPhone) navigateToTab(nav, Routes.LIBRARY) else nav.navigate(Routes.DOWNLOADS) },
+        )
+        Spacer(Modifier.height(12.dp))
         if (dlRow.isEmpty()) {
             EmptyState("Nothing saved yet", if (off) "Turn Online on and tap download on a free song." else "Tap the download icon on any free song in Explore.")
         } else {
@@ -136,18 +141,18 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
         }
 
         Spacer(Modifier.height(20.dp))
-        SectionHeader(if (off) "Offline mixes" else "Made for you", action = if (off) "Saved" else "Genres")
+        SectionHeader(if (off) "Offline mixes" else "Made for you", action = if (off) "Tap to shuffle" else "Genres")
         Spacer(Modifier.height(10.dp))
         if (off) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MixPill("Liked", c.fg, Modifier.weight(1f)) { liked.filter { it.isOffline }.takeIf { it.isNotEmpty() }?.let { vm.shuffle(it) } }
-                MixPill("Downloads", DwRed, Modifier.weight(1f)) { if (downloads.isNotEmpty()) vm.shuffle(downloads) }
-                MixPill("Phone", c.fg, Modifier.weight(1f)) { if (phone.isNotEmpty()) vm.shuffle(phone) }
+                MixPill("Liked", c.fg, Modifier.weight(1f)) { liked.filter { it.isOffline }.takeIf { it.isNotEmpty() }?.let { vm.shuffle(it); nav.navigate(Routes.PLAYER) } }
+                MixPill("Downloads", DwRed, Modifier.weight(1f)) { if (downloads.isNotEmpty()) { vm.shuffle(downloads); nav.navigate(Routes.PLAYER) } }
+                MixPill("Phone", c.fg, Modifier.weight(1f)) { if (phone.isNotEmpty()) { vm.shuffle(phone); nav.navigate(Routes.PLAYER) } }
             }
         } else {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(Audius.GENRES) { g ->
-                    MixPill(g, if (g == online.genre) DwRed else c.fg) { vm.loadOnline(g); nav.navigate(Routes.EXPLORE) }
+                    MixPill(g, if (g == online.genre) DwRed else c.fg) { vm.loadOnline(g); navigateToTab(nav, Routes.EXPLORE) }
                 }
             }
         }

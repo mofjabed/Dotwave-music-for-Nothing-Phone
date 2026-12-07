@@ -28,7 +28,7 @@ class MusicRepository(
     val liked: Flow<List<Track>> = db.saved().liked().map { l -> l.map { it.toTrack() } }
     val likedIds: Flow<Set<String>> = db.saved().likedIds().map { it.toSet() }
     val recent: Flow<List<Track>> = db.history().recent().map { l ->
-        l.mapNotNull { runCatching { Http.json.decodeFromString<Track>(it.trackJson) }.getOrNull() }
+        l.mapNotNull { runCatching { Http.json.decodeFromString<Track>(it.trackJson) }.getOrNull() }.distinctBy { it.id }
     }
 
     suspend fun refreshPhone() { _phone.value = local.scan() }
@@ -36,13 +36,13 @@ class MusicRepository(
     suspend fun trending(useAudius: Boolean, useJamendo: Boolean, genre: String? = null): List<Track> = coroutineScope {
         val a = async { if (useAudius) runCatching { audius.trending(genre) }.getOrDefault(emptyList()) else emptyList() }
         val j = async { if (useJamendo && genre == null) runCatching { jamendo.popular() }.getOrDefault(emptyList()) else emptyList() }
-        interleave(a.await(), j.await())
+        interleave(a.await(), j.await()).distinctBy { it.id }
     }
 
     suspend fun searchOnline(q: String, useAudius: Boolean, useJamendo: Boolean): List<Track> = coroutineScope {
         val a = async { if (useAudius) runCatching { audius.search(q) }.getOrDefault(emptyList()) else emptyList() }
         val j = async { if (useJamendo) runCatching { jamendo.search(q) }.getOrDefault(emptyList()) else emptyList() }
-        interleave(a.await(), j.await())
+        interleave(a.await(), j.await()).distinctBy { it.id }
     }
 
     fun searchOffline(q: String, phone: List<Track>, saved: List<Track>): List<Track> {

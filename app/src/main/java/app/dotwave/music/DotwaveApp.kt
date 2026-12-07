@@ -33,7 +33,7 @@ class DotwaveApp : Application() {
         settings = SettingsStore(this)
         settingsState = settings.settings.stateIn(scope, SharingStarted.Eagerly, AppSettings())
         db = DotwaveDb.create(this)
-        repo = MusicRepository(db, LocalMusic(this), Audius(), Jamendo { settingsState.value.jamendoClientId })
+        repo = MusicRepository(db, LocalMusic(this), Audius(), Jamendo({ settingsState.value.jamendoClientId }, { settingsState.value.quality == app.dotwave.music.data.StreamQuality.DATA_SAVER }))
         downloads = Downloads(this, db.saved(), scope)
         lyrics = LyricsApi()
         updater = app.dotwave.music.data.Updater(this, scope)
