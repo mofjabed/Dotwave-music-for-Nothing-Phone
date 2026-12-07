@@ -73,8 +73,9 @@ class SpectrumProcessor : BaseAudioProcessor() {
         for (b in 0 until AudioLevels.BANDS) {
             var acc = 0f
             for (k in edges[b] until max(edges[b] + 1, edges[b + 1])) acc = max(acc, sqrt(re[k] * re[k] + im[k] * im[k]))
-            // Automatic gain per band: quiet and loud songs both fill the dots.
-            peak[b] = max(acc, peak[b] * 0.996f).coerceAtLeast(0.02f)
+            // Automatic gain per band: quiet and loud songs both fill the dots. The floor
+            // (about -45 dB) keeps silence and hiss from being turned up into light.
+            peak[b] = max(acc, peak[b] * 0.996f).coerceAtLeast(1.5f)
             val v = acc / peak[b]
             bands[b] = min(1f, (ln(1f + 6f * v) / ln(7f)))
         }

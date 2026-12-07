@@ -23,21 +23,21 @@ class SpectrumProcessorTest {
 
     @Before fun reset() = AudioLevels.clear()
 
-    private fun tone(hz: Double, seconds: Double): ByteBuffer {
+    private fun tone(hz: Double, seconds: Double, amp: Double = 12000.0): ByteBuffer {
         val frames = (rate * seconds).toInt()
         val buf = ByteBuffer.allocateDirect(frames * 4).order(ByteOrder.nativeOrder())
         for (i in 0 until frames) {
-            val s = (sin(2 * PI * hz * i / rate) * 12000).toInt().toShort()
+            val s = (sin(2 * PI * hz * i / rate) * amp).toInt().toShort()
             buf.putShort(s); buf.putShort(s)
         }
         buf.flip(); return buf
     }
 
-    private fun run(hz: Double): Pair<ByteArray, ByteArray> {
+    private fun run(hz: Double, amp: Double = 12000.0): Pair<ByteArray, ByteArray> {
         val p = SpectrumProcessor()
         p.configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_16BIT))
         p.flush()
-        val input = tone(hz, 2.0)
+        val input = tone(hz, 2.0, amp)
         val copy = ByteArray(input.remaining()).also { input.duplicate().get(it) }
         p.queueInput(input)
         val out = p.output
@@ -63,6 +63,14 @@ class SpectrumProcessorTest {
         val treble = FloatArray(AudioLevels.BANDS)
         assertTrue(AudioLevels.read(treble))
         assertTrue("treble: ${treble.toList()}", treble.takeLast(4).max() > treble.take(3).max())
+    }
+
+    @Test fun nearSilenceStaysDark() {
+        run(60.0, amp = 3.0) // about -80 dB: hiss, not music
+        Thread.sleep(300)
+        val quiet = FloatArray(AudioLevels.BANDS)
+        AudioLevels.read(quiet)
+        assertTrue("quiet: ${quiet.toList()}", quiet.max() < .1f)
     }
 
     @Test fun levelsLastAsLongAsTheAudio() {

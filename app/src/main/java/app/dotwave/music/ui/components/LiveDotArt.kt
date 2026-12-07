@@ -64,7 +64,8 @@ suspend fun loadDotPixels(context: Context, url: String?, cells: Int): IntArray?
  * The song's cover as a dot matrix, alive with the music, like Glyph lights.
  *
  * Playing: the centre swells with the bass beat and rings of dots flash with the rest of
- * the spectrum, low in the middle, high at the edge. Paused: the lights go off and only a
+ * the spectrum, low in the middle, high at the edge. With no sound every dot stays grey:
+ * the lights come on only as loud as the music is. Paused: the lights go off and only a
  * faint outline of the cover stays.
  *
  * With [pixels] (from [loadDotPixels]) the dots take the artwork's colours; without, a
@@ -130,6 +131,9 @@ fun LiveDotArt(
         val f1 = .5f + (abs(h) % 7) / 10f
         val f2 = .2f + (abs(h / 7) % 5) / 10f
         val bass = (b[0] + b[1] + b[2]) / 3f
+        // How loud the music is right now (0 = silence). Lights only come on with sound.
+        val e = lv.bands
+        val bassE = ((e[0] + e[1] + e[2]) / 3f * 1.3f).coerceIn(0f, 1f)
         val core = mid * (.35f + .13f * bass)
         val dim = c.fg.copy(alpha = .16f)
         for (y in 0 until n) for (x in 0 until n) {
@@ -138,6 +142,7 @@ fun LiveDotArt(
             // Each ring listens to one band: low in the middle, high at the edge.
             val band = ((d / maxD) * (b.size - 1)).toInt().coerceIn(0, b.size - 1)
             val lvl = b[band]
+            val loud = (e[band] * 1.4f).coerceIn(0f, 1f)
             // A per-dot threshold makes rings sparkle instead of lighting as solid circles.
             val thr = .3f + .6f * (((x * 73 + y * 151 + h) and 0xff) / 255f)
             // Crisp on/off like Glyph lights, with a short fade at the edge.
@@ -150,14 +155,18 @@ fun LiveDotArt(
                 // Off: every dot plain grey, only the centre keeps a faint touch of the artwork.
                 val ghost = if (d < mid * .35f) px.copy(alpha = pausedCore) else dim
                 // On: dots rest a little faded and flash to their full colour when lit.
-                val on = lerp(lerp(px, c.bg, .3f), px, if (inCore) bass else lit)
+                // On: grey when silent, the artwork's colours come up with the sound and
+                // dots flash to full colour on the beat.
+                val glow = if (inCore) bassE else loud
+                val on = lerp(lerp(dim, lerp(px, c.bg, .3f), glow), px, if (inCore) bass else lit)
                 col = lerp(ghost, on, power)
                 scale = 1f + (if (inCore) .2f * bass else .24f * lit) * power
             } else {
                 val w = sin(x * f1 + y * f2) + cos(y * (f1 + .15f) + h % 3)
                 val (onCol, sc) = when {
-                    d < core -> accent to (1f + .2f * bass)
-                    w > .7f -> c.fg to (1f + .18f * lvl)
+                    // Every light follows the sound: silent → grey like paused, loud → full.
+                    d < core -> lerp(accent.copy(alpha = .16f), accent, maxOf(bassE, bass)) to (1f + .2f * bass)
+                    w > .7f -> lerp(dim, c.fg, maxOf(loud, lit)) to (1f + .18f * lvl)
                     else -> lerp(dim, if (band >= b.size - 3) accent else c.fg, lit) to (1f + .22f * lit)
                 }
                 // Off: all dots plain grey; only the red centre stays, faded.
