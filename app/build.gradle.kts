@@ -22,15 +22,15 @@ android {
         versionName = vName
     }
 
+    // Release signing key comes from the environment (GitHub Actions secrets) and is
+    // never stored in the repository. Without it, release builds use the debug key.
+    val releaseKeystore = System.getenv("DOTWAVE_KEYSTORE")?.takeIf { it.isNotBlank() && file(it).exists() }
     signingConfigs {
-        // Sideload key: keeps the same signature on every build so new APKs install
-        // over old ones. Replace with a private key (CI secrets) before any store release.
-        create("sideload") {
-            val ksPath = System.getenv("DOTWAVE_KEYSTORE") ?: rootProject.file("keystore/dotwave-sideload.jks").path
-            storeFile = file(ksPath)
-            storePassword = System.getenv("DOTWAVE_KEYSTORE_PASSWORD") ?: "dotwave-sideload"
-            keyAlias = System.getenv("DOTWAVE_KEY_ALIAS") ?: "dotwave"
-            keyPassword = System.getenv("DOTWAVE_KEY_PASSWORD") ?: "dotwave-sideload"
+        if (releaseKeystore != null) create("release") {
+            storeFile = file(releaseKeystore)
+            storePassword = System.getenv("DOTWAVE_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("DOTWAVE_KEY_ALIAS")
+            keyPassword = System.getenv("DOTWAVE_KEY_PASSWORD")
         }
     }
 
@@ -39,11 +39,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("sideload")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
         debug {
             applicationIdSuffix = ".debug"
-            signingConfig = signingConfigs.getByName("sideload")
         }
     }
     compileOptions {

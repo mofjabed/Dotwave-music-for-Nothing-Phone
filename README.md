@@ -70,13 +70,10 @@ The APK is written to `app/build/outputs/apk/release/app-release.apk`.
 
 ### Signing
 
-Builds are signed with the sideload key in `keystore/` so updates install
-over each other. Before publishing on Google Play, create your own private
-key and pass it through these environment variables (store them as GitHub
-Actions secrets, never in the repository):
-
-`DOTWAVE_KEYSTORE`, `DOTWAVE_KEYSTORE_PASSWORD`, `DOTWAVE_KEY_ALIAS`,
-`DOTWAVE_KEY_PASSWORD`.
+Release APKs are signed in GitHub Actions with a private key stored as
+repository secrets (`DOTWAVE_KEYSTORE_BASE64`, `DOTWAVE_KEYSTORE_PASSWORD`,
+`DOTWAVE_KEY_ALIAS`, `DOTWAVE_KEY_PASSWORD`). The key is never committed.
+Local builds without these use the Android debug key.
 
 ## Tech
 
