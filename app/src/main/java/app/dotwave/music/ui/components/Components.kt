@@ -1,5 +1,10 @@
 package app.dotwave.music.ui.components
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -221,13 +226,37 @@ fun Toggle(checked: Boolean, onChange: (Boolean) -> Unit, description: String) {
     ) { Box(Modifier.size(22.dp).clip(CircleShape).background(Color.White)) }
 }
 
+/** An extra item for a song's menu (for example "Remove from this playlist"). */
+data class MenuAction(@DrawableRes val icon: Int, val label: String, val run: () -> Unit)
+
+/** Opens the song menu (play next, add to queue, add to playlist). Provided by the app root. */
+class TrackMenuState {
+    var track by mutableStateOf<Track?>(null); private set
+    var extras by mutableStateOf<List<MenuAction>>(emptyList()); private set
+    fun open(t: Track, more: List<MenuAction> = emptyList()) { extras = more; track = t }
+    fun close() { track = null }
+}
+val LocalTrackMenu = staticCompositionLocalOf<TrackMenuState?> { null }
+
+/**
+ * A song in a list. Long-press, or the ⋮ button when [menu] is on, opens the song menu
+ * with [menuExtras] added to it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrackRow(
     track: Track, onClick: () -> Unit, modifier: Modifier = Modifier, subtitle: String? = null,
-    playing: Boolean = false, trailing: @Composable (() -> Unit)? = null,
+    playing: Boolean = false, menu: Boolean = true, menuExtras: List<MenuAction> = emptyList(),
+    trailing: @Composable (() -> Unit)? = null,
 ) {
     val c = LocalDw.current
-    Row(modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val sheet = LocalTrackMenu.current
+    val openMenu = { sheet?.open(track, menuExtras); Unit }
+    Row(
+        modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = if (sheet != null) openMenu else null, onLongClickLabel = "Song options")
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Artwork(track, 50.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -235,6 +264,10 @@ fun TrackRow(
             Text(subtitle ?: track.artist, style = DwType.body(12), color = c.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         trailing?.invoke()
+        if (menu && sheet != null) Box(
+            Modifier.size(width = 32.dp, height = 40.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Song options", onClick = openMenu),
+            contentAlignment = Alignment.Center,
+        ) { DwIcon(R.drawable.ic_more, c.sub, 18.dp) }
     }
 }
 

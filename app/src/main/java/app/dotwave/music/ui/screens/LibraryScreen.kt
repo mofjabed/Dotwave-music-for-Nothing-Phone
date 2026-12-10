@@ -53,7 +53,7 @@ import app.dotwave.music.ui.theme.DwRed
 import app.dotwave.music.ui.theme.DwType
 import app.dotwave.music.ui.theme.LocalDw
 
-private enum class LibTab { Songs, Albums, Artists, Liked }
+private enum class LibTab { Songs, Playlists, Albums, Artists, Liked }
 
 @Composable
 fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
@@ -65,6 +65,8 @@ fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
     var tab by rememberSaveable { mutableStateOf(LibTab.Songs) }
     var onlyDownloaded by rememberSaveable { mutableStateOf(false) }
     var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    var creating by rememberSaveable { mutableStateOf(false) }
 
     val songs = remember(phone, downloads, onlyDownloaded) {
         (if (onlyDownloaded) downloads else downloads + phone).distinctBy { it.id }
@@ -100,7 +102,7 @@ fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
                         Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(if (sel) c.activeBg else Color.Transparent)
                             .clickable(role = Role.Tab) { tab = t; openGroup = null },
                         contentAlignment = Alignment.Center,
-                    ) { Text(t.name, style = DwType.body(13, FontWeight.SemiBold), color = if (sel) c.activeFg else c.sub) }
+                    ) { Text(t.name, style = DwType.body(12, FontWeight.SemiBold), color = if (sel) c.activeFg else c.sub, maxLines = 1) }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -114,6 +116,24 @@ fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
         }
 
         when (tab) {
+            LibTab.Playlists -> {
+                item {
+                    Row(Modifier.fillMaxWidth().clickable { creating = true }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(DwRed), contentAlignment = Alignment.Center) { DwIcon(R.drawable.ic_plus, Color.White, 20.dp) }
+                        Spacer(Modifier.width(14.dp))
+                        Text("New playlist", style = DwType.body(15, FontWeight.SemiBold), color = c.fg)
+                    }
+                }
+                if (playlists.isEmpty()) item {
+                    Spacer(Modifier.height(8.dp))
+                    EmptyState("No playlists yet", "Make one here, or tap ⋮ on any song and choose Add to playlist.")
+                }
+                items(playlists, key = { "pl" + it.playlist.id }) { p ->
+                    PlaylistRow(p.playlist.name, p.count, p.firstJson, trailing = { DwIcon(R.drawable.ic_chevron_right, c.sub, 18.dp) }) {
+                        nav.navigate(Routes.playlist(p.playlist.id))
+                    }
+                }
+            }
             LibTab.Songs, LibTab.Liked -> {
                 val list = if (tab == LibTab.Songs) songs else likedShown
                 if (list.isEmpty()) item {
@@ -149,6 +169,10 @@ fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
                 }
             }
         }
+    }
+    if (creating) NameDialog("New playlist", "", "Create", onDismiss = { creating = false }) { name ->
+        creating = false
+        vm.createPlaylist(name) { id -> nav.navigate(Routes.playlist(id)) }
     }
 }
 

@@ -1,7 +1,11 @@
 package app.dotwave.music.data.db
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
+import androidx.room.Embedded
+import androidx.room.Index
+import androidx.room.Transaction
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Insert
@@ -109,10 +113,87 @@ interface HistoryDao {
     suspend fun trim()
 }
 
-@Database(entities = [SavedTrack::class, HistoryEntry::class], version = 1, exportSchema = true)
+@Entity(tableName = "playlists")
+data class Playlist(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+/** One song in a playlist. [position] orders the songs; the same song may appear twice. */
+@Entity(tableName = "playlist_tracks", primaryKeys = ["playlistId", "position"], indices = [Index("playlistId")])
+data class PlaylistTrack(
+    val playlistId: Long,
+    val position: Int,
+    val trackId: String,
+    val trackJson: String,
+)
+
+data class PlaylistSummary(
+    @Embedded val playlist: Playlist,
+    val count: Int,
+    /** First song, for the cover. */
+    val firstJson: String?,
+)
+
+@Dao
+interface PlaylistDao {
+    @Query(
+        """SELECT p.*, (SELECT COUNT(*) FROM playlist_tracks t WHERE t.playlistId = p.id) AS count,
+           (SELECT trackJson FROM playlist_tracks t WHERE t.playlistId = p.id ORDER BY position LIMIT 1) AS firstJson
+           FROM playlists p ORDER BY p.updatedAt DESC"""
+    )
+    fun all(): Flow<List<PlaylistSummary>>
+
+    @Query("SELECT * FROM playlists WHERE id = :id")
+    fun observe(id: Long): Flow<Playlist?>
+
+    @Query("SELECT * FROM playlist_tracks WHERE playlistId = :id ORDER BY position")
+    fun tracks(id: Long): Flow<List<PlaylistTrack>>
+
+    @Query("SELECT * FROM playlist_tracks WHERE playlistId = :id ORDER BY position")
+    suspend fun tracksNow(id: Long): List<PlaylistTrack>
+
+    @Insert
+    suspend fun insert(p: Playlist): Long
+
+    @Query("UPDATE playlists SET name = :name, updatedAt = :now WHERE id = :id")
+    suspend fun rename(id: Long, name: String, now: Long = System.currentTimeMillis())
+
+    @Query("UPDATE playlists SET updatedAt = :now WHERE id = :id")
+    suspend fun touch(id: Long, now: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM playlists WHERE id = :id")
+    suspend fun deletePlaylist(id: Long)
+
+    @Query("DELETE FROM playlist_tracks WHERE playlistId = :id")
+    suspend fun clearTracks(id: Long)
+
+    @Insert
+    suspend fun insertTracks(t: List<PlaylistTrack>)
+
+    /** Replaces a playlist's songs with [entries] in this order (used for add, remove and reorder). */
+    @Transaction
+    suspend fun setTracks(id: Long, entries: List<Pair<String, String>>) {
+        clearTracks(id)
+        insertTracks(entries.mapIndexed { i, (tid, json) -> PlaylistTrack(id, i, tid, json) })
+        touch(id)
+    }
+
+    @Transaction
+    suspend fun delete(id: Long) { clearTracks(id); deletePlaylist(id) }
+}
+
+@Database(
+    entities = [SavedTrack::class, HistoryEntry::class, Playlist::class, PlaylistTrack::class],
+    version = 2, exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class DotwaveDb : RoomDatabase() {
     abstract fun saved(): SavedDao
     abstract fun history(): HistoryDao
+    abstract fun playlists(): PlaylistDao
 
     companion object {
         fun create(context: Context) =

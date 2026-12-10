@@ -1,5 +1,7 @@
 package app.dotwave.music.ui.screens
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,10 +66,21 @@ fun LyricsScreen(vm: MainViewModel, nav: NavHostController, queue: Boolean = fal
         }
         Spacer(Modifier.height(12.dp))
         if (showQueue) {
-            LazyColumn(Modifier.fillMaxSize()) {
-                itemsIndexed(p.queue, key = { i, q -> "$i-${q.id}" }) { i, q ->
-                    TrackRow(q, { vm.player.skipTo(i) }, playing = i == p.index)
-                }
+            app.dotwave.music.ui.components.ReorderList(
+                p.queue, key = { i, q -> "$i-${q.id}" }, onMove = { f, to -> vm.player.moveInQueue(f, to) },
+                modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp),
+                header = { item { Label("Hold ⠿ and drag to reorder · ✕ removes", modifier = Modifier.padding(bottom = 6.dp)) } },
+            ) { i, q, handle, _ ->
+                val current = i == p.index
+                TrackRow(q, { vm.player.skipTo(i) }, playing = current, subtitle = if (current) "Now playing" else q.artist, trailing = {
+                    if (!current) androidx.compose.foundation.layout.Box(
+                        Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = "Remove from queue") { vm.player.removeFromQueue(i) },
+                        contentAlignment = Alignment.Center,
+                    ) { app.dotwave.music.ui.components.DwIcon(R.drawable.ic_close, c.sub, 14.dp) }
+                    androidx.compose.foundation.layout.Box(handle.size(40.dp), contentAlignment = Alignment.Center) {
+                        app.dotwave.music.ui.components.DwIcon(R.drawable.ic_drag, c.sub, 18.dp, "Drag to reorder")
+                    }
+                })
             }
             return@Column
         }

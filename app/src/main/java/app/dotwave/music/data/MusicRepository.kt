@@ -2,6 +2,8 @@ package app.dotwave.music.data
 
 import app.dotwave.music.data.db.DotwaveDb
 import app.dotwave.music.data.db.HistoryEntry
+import app.dotwave.music.data.db.Playlist
+import app.dotwave.music.data.db.PlaylistSummary
 import app.dotwave.music.data.db.SavedTrack
 import app.dotwave.music.data.local.LocalMusic
 import app.dotwave.music.data.online.Audius
@@ -76,6 +78,41 @@ class MusicRepository(
         )
         db.history().trim()
     }
+
+    // ---- Playlists ----
+    val playlists: Flow<List<PlaylistSummary>> = db.playlists().all()
+    fun playlist(id: Long): Flow<Playlist?> = db.playlists().observe(id)
+    fun playlistTracks(id: Long): Flow<List<Track>> = db.playlists().tracks(id).map { l -> l.mapNotNull { decode(it.trackJson) } }
+
+    suspend fun createPlaylist(name: String, tracks: List<Track> = emptyList()): Long {
+        val now = System.currentTimeMillis()
+        val id = db.playlists().insert(Playlist(name = name.trim().ifBlank { "New playlist" }, createdAt = now, updatedAt = now))
+        if (tracks.isNotEmpty()) addToPlaylist(id, tracks)
+        return id
+    }
+    suspend fun renamePlaylist(id: Long, name: String) { if (name.isNotBlank()) db.playlists().rename(id, name.trim()) }
+    suspend fun deletePlaylist(id: Long) = db.playlists().delete(id)
+
+    /** Adds songs not already in the playlist. Returns how many were added. */
+    suspend fun addToPlaylist(id: Long, tracks: List<Track>): Int {
+        val now = entries(id)
+        val have = now.map { it.first }.toHashSet()
+        val add = tracks.filter { have.add(it.id) }.map { it.id to encode(it) }
+        if (add.isNotEmpty()) db.playlists().setTracks(id, now + add)
+        return add.size
+    }
+    suspend fun removeFromPlaylist(id: Long, index: Int) {
+        val now = entries(id).toMutableList()
+        if (index in now.indices) { now.removeAt(index); db.playlists().setTracks(id, now) }
+    }
+    suspend fun movePlaylistTrack(id: Long, from: Int, to: Int) {
+        val now = entries(id).toMutableList()
+        if (from in now.indices && to in now.indices && from != to) { now.add(to, now.removeAt(from)); db.playlists().setTracks(id, now) }
+    }
+    private suspend fun entries(id: Long) = db.playlists().tracksNow(id).map { it.trackId to it.trackJson }
+    // Saved without a download path: a song deleted later still plays from its source.
+    private fun encode(t: Track) = Http.json.encodeToString(Track.serializer(), t.copy(localPath = null))
+    private fun decode(json: String) = runCatching { Http.json.decodeFromString<Track>(json) }.getOrNull()
 
     /** Removes one song from Recently played. Returns what was removed, for undo. */
     suspend fun removeRecent(id: String): List<HistoryEntry> =

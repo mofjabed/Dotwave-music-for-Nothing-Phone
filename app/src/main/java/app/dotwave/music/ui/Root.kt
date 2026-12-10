@@ -79,6 +79,8 @@ object Routes {
     const val EQ = "eq"
     const val SETTINGS = "settings"
     const val SOURCES = "sources"
+    const val PLAYLIST = "playlist/{id}"
+    fun playlist(id: Long) = "playlist/$id"
 }
 
 private val tabs = listOf(
@@ -98,10 +100,13 @@ fun DotwaveRoot(vm: MainViewModel) {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val player by vm.playerUi.collectAsStateWithLifecycle()
-    val showChrome = route in tabs.map { it.first } || route == Routes.DOWNLOADS || route == Routes.SETTINGS || route == Routes.SOURCES
+    val showChrome = route in tabs.map { it.first } || route == Routes.DOWNLOADS || route == Routes.SETTINGS || route == Routes.SOURCES || route == Routes.PLAYLIST
+    val menu = remember { app.dotwave.music.ui.components.TrackMenuState() }
+    val toast by vm.toast.collectAsStateWithLifecycle()
 
     LaunchedEffect(settings.phoneMusic) { if (settings.phoneMusic) vm.refreshPhone() }
 
+    androidx.compose.runtime.CompositionLocalProvider(app.dotwave.music.ui.components.LocalTrackMenu provides menu) {
     DwBackground(glow = route != Routes.PLAYER) {
         NavHost(nav, startDestination = start, modifier = Modifier.fillMaxSize()) {
             composable(Routes.WELCOME) { WelcomeScreen(vm) { nav.navigate(Routes.HOME) { popUpTo(Routes.WELCOME) { inclusive = true } } } }
@@ -116,6 +121,10 @@ fun DotwaveRoot(vm: MainViewModel) {
             composable(Routes.EQ) { EqualizerScreen(vm, nav) }
             composable(Routes.SETTINGS) { SettingsScreen(vm, nav) }
             composable(Routes.SOURCES) { SourcesScreen(vm, nav) }
+            composable(Routes.PLAYLIST) { e ->
+                val id = e.arguments?.getString("id")?.toLongOrNull()
+                if (id != null) app.dotwave.music.ui.screens.PlaylistScreen(vm, nav, id)
+            }
         }
         AnimatedVisibility(
             visible = showChrome, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 },
@@ -127,6 +136,23 @@ fun DotwaveRoot(vm: MainViewModel) {
                 NavBar(route, nav)
             }
         }
+        // Short confirmations ("Added to Gym mode"), above the bottom bar.
+        AnimatedVisibility(
+            visible = toast != null, enter = fadeIn() + slideInVertically { it }, exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (showChrome) 170.dp else 40.dp),
+        ) {
+            var last by remember { androidx.compose.runtime.mutableStateOf("") }
+            toast?.let { last = it }
+            Row(
+                Modifier.clip(RoundedCornerShape(20.dp)).background(LocalDw.current.activeBg).padding(horizontal = 18.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(DwRed)); Spacer(Modifier.width(10.dp))
+                Text(last, style = DwType.body(13, FontWeight.Medium), color = LocalDw.current.activeFg, maxLines = 1)
+            }
+        }
+    }
+    app.dotwave.music.ui.screens.TrackMenuHost(vm, menu)
     }
 }
 

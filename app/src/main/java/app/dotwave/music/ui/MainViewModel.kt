@@ -56,6 +56,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun storageBytes() = app.downloads.storageBytes()
 
+    // ---- Playlists ----
+    val playlists: StateFlow<List<app.dotwave.music.data.db.PlaylistSummary>> = repo.playlists.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    fun playlist(id: Long) = repo.playlist(id)
+    fun playlistTracks(id: Long) = repo.playlistTracks(id)
+    private val _toast = MutableStateFlow<String?>(null)
+    /** Short confirmation shown at the bottom ("Added to Gym mode"). */
+    val toast: StateFlow<String?> = _toast
+    private var toastJob: Job? = null
+    fun toast(msg: String) {
+        _toast.value = msg
+        toastJob?.cancel(); toastJob = viewModelScope.launch { delay(2200); _toast.value = null }
+    }
+    fun createPlaylist(name: String, tracks: List<Track> = emptyList(), onCreated: (Long) -> Unit = {}) = viewModelScope.launch {
+        val id = repo.createPlaylist(name, tracks)
+        if (tracks.isNotEmpty()) toast("Added to ${name.trim().ifBlank { "New playlist" }}")
+        onCreated(id)
+    }
+    fun renamePlaylist(id: Long, name: String) = viewModelScope.launch { repo.renamePlaylist(id, name) }
+    fun deletePlaylist(id: Long) = viewModelScope.launch { repo.deletePlaylist(id) }
+    fun addToPlaylist(id: Long, name: String, tracks: List<Track>) = viewModelScope.launch {
+        val n = repo.addToPlaylist(id, tracks)
+        toast(if (n == 0) "Already in $name" else "Added to $name")
+    }
+    fun removeFromPlaylist(id: Long, index: Int) = viewModelScope.launch { repo.removeFromPlaylist(id, index) }
+    fun movePlaylistTrack(id: Long, from: Int, to: Int) = viewModelScope.launch { repo.movePlaylistTrack(id, from, to) }
+    fun playNext(t: Track) { player.playNext(t); toast("Plays next") }
+    fun addToQueue(t: Track) { player.addToQueue(t); toast("Added to queue") }
+
     // Recently played: remove one, clear all, and a short-lived undo.
     private val _recentUndo = MutableStateFlow<String?>(null)
     /** Message for the undo bar ("Removed …"), or null when there is nothing to undo. */

@@ -129,6 +129,9 @@ class PlayerConnection private constructor(private val context: Context) {
     fun previous() = withController { it.seekToPrevious() }
     fun seekTo(ms: Long) = withController { it.seekTo(ms); publishPosition() }
     fun skipTo(index: Int) = withController { it.seekToDefaultPosition(index); it.play() }
+    /** Queue editing. Indexes are positions in the queue as shown (not shuffled order). */
+    fun moveInQueue(from: Int, to: Int) = withController { if (from != to && from in 0 until it.mediaItemCount && to in 0 until it.mediaItemCount) it.moveMediaItem(from, to) }
+    fun removeFromQueue(index: Int) = withController { if (index in 0 until it.mediaItemCount && index != it.currentMediaItemIndex) it.removeMediaItem(index) }
     fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
     fun cycleRepeat() = withController {
         it.repeatMode = when (it.repeatMode) {
