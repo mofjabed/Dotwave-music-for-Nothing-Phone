@@ -1,6 +1,14 @@
 package app.dotwave.music.ui.screens
 
 import androidx.compose.animation.core.animateDpAsState
+import app.dotwave.music.ui.components.rememberHaptics
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,6 +77,11 @@ fun NowPlayingScreen(vm: MainViewModel, nav: NavHostController) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val t = p.track
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val hx = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    // Swipe on the artwork: left/right changes the song, down closes the player.
+    val swipeX = remember { Animatable(0f) }
+    val swipeY = remember { Animatable(0f) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(10.dp))
@@ -82,7 +95,41 @@ fun NowPlayingScreen(vm: MainViewModel, nav: NavHostController) {
         }
         Spacer(Modifier.height(18.dp))
 
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).glass(RoundedCornerShape(36.dp)).padding(26.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f)
+                .graphicsLayer {
+                    translationX = swipeX.value; translationY = swipeY.value.coerceAtLeast(0f)
+                    alpha = 1f - (abs(swipeX.value) / size.width).coerceIn(0f, .6f)
+                }
+                .pointerInput(t?.id) {
+                    val far = 90.dp.toPx()
+                    detectDragGestures(
+                        onDragEnd = {
+                            val dx = swipeX.value; val dy = swipeY.value
+                            scope.launch {
+                                when {
+                                    abs(dx) > far && abs(dx) > abs(dy) -> {
+                                        hx.bump()
+                                        if (dx < 0) vm.player.next() else vm.player.previous()
+                                        swipeX.animateTo(if (dx < 0) -size.width.toFloat() else size.width.toFloat(), tween(120))
+                                        swipeX.snapTo(if (dx < 0) size.width * .4f else -size.width * .4f)
+                                        launch { swipeY.animateTo(0f) }
+                                        swipeX.animateTo(0f, spring(dampingRatio = .8f))
+                                    }
+                                    dy > far * 1.3f && dy > abs(dx) -> { hx.tap(); nav.popBackStack() }
+                                    else -> { launch { swipeX.animateTo(0f, spring()) }; swipeY.animateTo(0f, spring()) }
+                                }
+                            }
+                        },
+                        onDragCancel = { scope.launch { swipeX.animateTo(0f); swipeY.animateTo(0f) } },
+                    ) { change, drag ->
+                        change.consume()
+                        scope.launch { swipeX.snapTo(swipeX.value + drag.x); swipeY.snapTo(swipeY.value + drag.y) }
+                    }
+                }
+                .glass(RoundedCornerShape(36.dp)).padding(26.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             // Artwork (online or the phone's album art) drawn as dots; a generated pattern otherwise.
             val pixels by produceState<IntArray?>(null, t?.artworkUrl) { value = loadDotPixels(ctx, t?.artworkUrl, 25) }
             if (pixels != null) LiveDotArt(t?.id ?: "dotwave", p.isPlaying, Modifier.fillMaxSize(), cells = 25, pixels = pixels)
@@ -99,7 +146,7 @@ fun NowPlayingScreen(vm: MainViewModel, nav: NavHostController) {
         }
 
         Spacer(Modifier.height(18.dp))
-        DotSeekBar(p.positionMs, p.durationMs) { vm.player.seekTo(it) }
+        DotSeekBar(p.positionMs, p.durationMs, onTick = hx::tick) { vm.player.seekTo(it) }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Label(p.positionMs.formatDuration(), modifier = Modifier.weight(1f))
             // Shown only when speed or pitch is changed; tap to adjust.
@@ -116,15 +163,15 @@ fun NowPlayingScreen(vm: MainViewModel, nav: NavHostController) {
 
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            IconTap(R.drawable.ic_shuffle, "Shuffle", if (p.shuffle) c.redText else c.sub) { vm.player.toggleShuffle() }
-            RoundButton(R.drawable.ic_prev, "Previous", { vm.player.previous() }, size = 56.dp)
+            IconTap(R.drawable.ic_shuffle, "Shuffle", if (p.shuffle) c.redText else c.sub) { hx.tap(); vm.player.toggleShuffle() }
+            RoundButton(R.drawable.ic_prev, "Previous", { hx.tap(); vm.player.previous() }, size = 56.dp)
             Box(
-                Modifier.size(78.dp).clip(CircleShape).background(DwRed).clickable { vm.player.toggle() },
+                Modifier.size(78.dp).clip(CircleShape).background(DwRed).clickable { hx.tap(); vm.player.toggle() },
                 contentAlignment = Alignment.Center,
             ) { DwIcon(if (p.isPlaying) R.drawable.ic_pause else R.drawable.ic_play, Color.White, 28.dp, if (p.isPlaying) "Pause" else "Play") }
-            RoundButton(R.drawable.ic_next, "Next", { vm.player.next() }, size = 56.dp)
+            RoundButton(R.drawable.ic_next, "Next", { hx.tap(); vm.player.next() }, size = 56.dp)
             Box {
-                IconTap(R.drawable.ic_repeat, "Repeat", if (p.repeat != Player.REPEAT_MODE_OFF) c.redText else c.sub) { vm.player.cycleRepeat() }
+                IconTap(R.drawable.ic_repeat, "Repeat", if (p.repeat != Player.REPEAT_MODE_OFF) c.redText else c.sub) { hx.tap(); vm.player.cycleRepeat() }
                 if (p.repeat == Player.REPEAT_MODE_ONE) Text("1", style = DwType.label(8), color = c.redText, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
             }
         }
@@ -159,20 +206,28 @@ private fun BottomPill(icon: Int, label: String, active: Boolean = false, onClic
  * playhead a bigger red dot that grows while you drag. Tap or drag anywhere to seek.
  */
 @Composable
-fun DotSeekBar(pos: Long, dur: Long, onSeek: (Long) -> Unit) {
+fun DotSeekBar(pos: Long, dur: Long, onTick: () -> Unit = {}, onSeek: (Long) -> Unit) {
     val c = LocalDw.current
     var dragFrac by remember { mutableStateOf<Float?>(null) }
     val frac = dragFrac ?: if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
     val head by animateDpAsState(if (dragFrac != null) 7.dp else 5.dp, label = "head")
+    var lastDot by remember { mutableStateOf(-1) }
+    val dots = remember { mutableStateOf(30) }
+    // A faint tick each time the playhead passes a dot while dragging.
+    fun drag(f: Float) {
+        dragFrac = f
+        val i = (f * (dots.value - 1)).toInt()
+        if (i != lastDot) { if (lastDot >= 0) onTick(); lastDot = i }
+    }
     Canvas(
         Modifier.fillMaxWidth().height(32.dp)
             .pointerInput(dur) { detectTapGestures { o -> if (dur > 0) onSeek((o.x / size.width * dur).toLong()) } }
             .pointerInput(dur) {
                 detectHorizontalDragGestures(
-                    onDragStart = { o -> if (dur > 0) dragFrac = (o.x / size.width).coerceIn(0f, 1f) },
+                    onDragStart = { o -> lastDot = -1; if (dur > 0) drag((o.x / size.width).coerceIn(0f, 1f)) },
                     onDragEnd = { dragFrac?.let { if (dur > 0) onSeek((it * dur).toLong()) }; dragFrac = null },
                     onDragCancel = { dragFrac = null },
-                ) { change, _ -> if (dur > 0) dragFrac = (change.position.x / size.width).coerceIn(0f, 1f) }
+                ) { change, _ -> if (dur > 0) drag((change.position.x / size.width).coerceIn(0f, 1f)) }
             },
     ) {
         val hr = head.toPx()
@@ -182,6 +237,7 @@ fun DotSeekBar(pos: Long, dur: Long, onSeek: (Long) -> Unit) {
         val left = 7.dp.toPx()
         val width = size.width - 2 * left
         val n = (width / 10.dp.toPx()).toInt().coerceAtLeast(2) + 1
+        dots.value = n
         val step = width / (n - 1)
         val hx = left + width * frac
         for (i in 0 until n) {

@@ -249,3 +249,37 @@ fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
         Text(body, style = DwType.body(12), color = c.sub)
     }
 }
+
+/** Loading indicator in the app's style: a row of dots lighting up one after another. */
+@Composable
+fun DotLoader(modifier: Modifier = Modifier, dots: Int = 5, dot: Dp = 7.dp) {
+    val c = LocalDw.current
+    val t = rememberInfiniteTransition(label = "loader")
+    val phase by t.animateFloat(0f, dots.toFloat(), infiniteRepeatable(tween(dots * 160, easing = LinearEasing)), label = "phase")
+    Canvas(modifier.size(width = dot * (dots * 2 - 1), height = dot)) {
+        val r = size.height / 2
+        for (i in 0 until dots) {
+            // Distance behind the moving light, wrapping around: 0 = lit now.
+            val d = ((phase - i) % dots + dots) % dots
+            val on = (1f - d / 2.2f).coerceIn(0f, 1f)
+            val col = if (on > .5f) DwRed.copy(alpha = on) else c.fg.copy(alpha = .18f + .5f * on)
+            drawCircle(col, r * (.75f + .25f * on), Offset(r + i * 2 * size.height, r))
+        }
+    }
+}
+
+/** Determinate progress as a ring of dots (downloads). */
+@Composable
+fun DotRing(progress: Float, modifier: Modifier = Modifier, dots: Int = 12) {
+    val c = LocalDw.current
+    Canvas(modifier) {
+        val r = size.minDimension / 2
+        val dr = r * .16f
+        val lit = (progress.coerceIn(0f, 1f) * dots).toInt()
+        for (i in 0 until dots) {
+            val a = Math.toRadians(-90.0 + i * 360.0 / dots)
+            val o = Offset(center.x + (r - dr) * kotlin.math.cos(a).toFloat(), center.y + (r - dr) * sin(a).toFloat())
+            drawCircle(if (i < lit) DwRed else c.fg.copy(alpha = .2f), dr, o)
+        }
+    }
+}

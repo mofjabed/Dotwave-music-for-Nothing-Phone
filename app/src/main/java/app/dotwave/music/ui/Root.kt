@@ -1,5 +1,10 @@
 package app.dotwave.music.ui
 
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -178,7 +183,32 @@ private fun MiniPlayer(vm: MainViewModel, onOpen: () -> Unit) {
     val p by vm.playerUi.collectAsStateWithLifecycle()
     val t = p.track ?: return
     val shape = RoundedCornerShape(22.dp)
-    Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().glass(shape).background(c.navBg.copy(alpha = .55f), shape).clickable(onClick = onOpen)) {
+    val hx = app.dotwave.music.ui.components.rememberHaptics()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val dragX = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    var dragY by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    // Swipe left/right to skip, up to open the player.
+    val swipe = Modifier.pointerInput(Unit) {
+        val far = 60.dp.toPx()
+        detectDragGestures(
+            onDragStart = { dragY = 0f },
+            onDragEnd = {
+                val dx = dragX.value
+                when {
+                    -dragY > far && -dragY > kotlin.math.abs(dx) -> onOpen()
+                    dx < -far -> { hx.bump(); vm.player.next() }
+                    dx > far -> { hx.bump(); vm.player.previous() }
+                }
+                scope.launch { dragX.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = .7f)) }
+            },
+            onDragCancel = { scope.launch { dragX.animateTo(0f) } },
+        ) { change, d -> change.consume(); dragY += d.y; scope.launch { dragX.snapTo((dragX.value + d.x).coerceIn(-160f, 160f)) } }
+    }
+    Box(
+        Modifier.padding(horizontal = 14.dp).fillMaxWidth()
+            .graphicsLayer { translationX = dragX.value; alpha = 1f - kotlin.math.abs(dragX.value) / 400f }
+            .then(swipe).glass(shape).background(c.navBg.copy(alpha = .55f), shape).clickable(onClick = onOpen),
+    ) {
         Row(Modifier.height(64.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             app.dotwave.music.ui.components.Artwork(t, 44.dp, 14.dp)
             Spacer(Modifier.width(12.dp))
@@ -188,10 +218,10 @@ private fun MiniPlayer(vm: MainViewModel, onOpen: () -> Unit) {
                     Text(t.artist, style = DwType.body(12), color = c.sub, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
             }
-            Box(Modifier.size(44.dp).clip(CircleShape).clickable { vm.player.toggle() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable { hx.tap(); vm.player.toggle() }, contentAlignment = Alignment.Center) {
                 DwIcon(if (p.isPlaying) R.drawable.ic_pause else R.drawable.ic_play, c.fg, 18.dp, if (p.isPlaying) "Pause" else "Play")
             }
-            Box(Modifier.size(40.dp).clip(CircleShape).clickable { vm.player.next() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable { hx.tap(); vm.player.next() }, contentAlignment = Alignment.Center) {
                 DwIcon(R.drawable.ic_next, c.fg, 16.dp, "Next")
             }
         }

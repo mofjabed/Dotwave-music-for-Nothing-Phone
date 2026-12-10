@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,7 +41,7 @@ fun DownloadButton(track: Track, vm: MainViewModel) {
     }, contentAlignment = Alignment.Center) {
         when {
             saved -> DwIcon(R.drawable.ic_check, c.fg, 18.dp, "Saved offline")
-            prog != null -> CircularProgressIndicator(progress = { prog.progress }, color = DwRed, trackColor = c.dim, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+            prog != null -> app.dotwave.music.ui.components.DotRing(prog.progress, Modifier.size(22.dp))
             track.downloadable -> DwIcon(R.drawable.ic_download, c.fg, 18.dp, "Download")
             else -> {}
         }
@@ -54,7 +53,8 @@ fun LikeButton(track: Track, vm: MainViewModel, size: Int = 18) {
     val c = LocalDw.current
     val liked by vm.likedIds.collectAsStateWithLifecycle()
     val on = track.id in liked
-    Box(Modifier.size(40.dp).clip(CircleShape).clickable { vm.toggleLike(track) }, contentAlignment = Alignment.Center) {
+    val hx = app.dotwave.music.ui.components.rememberHaptics()
+    Box(Modifier.size(40.dp).clip(CircleShape).clickable { hx.tap(); vm.toggleLike(track) }, contentAlignment = Alignment.Center) {
         DwIcon(if (on) R.drawable.ic_heart_fill else R.drawable.ic_heart, if (on) c.redText else c.sub, size.dp, if (on) "Unlike" else "Like")
     }
 }

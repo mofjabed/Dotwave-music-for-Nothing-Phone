@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,7 +74,7 @@ fun LyricsScreen(vm: MainViewModel, nav: NavHostController, queue: Boolean = fal
         val l = lyr?.takeIf { it.first == t?.id }?.second
         when {
             t == null -> {}
-            lyr?.first == t.id && l == null -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = DwRed) }
+            lyr?.first == t.id && l == null -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { app.dotwave.music.ui.components.DotLoader() }
             l != null && l.synced.isNotEmpty() -> {
                 val idx = l.synced.indexOfLast { it.timeMs <= p.positionMs + 300 }.coerceAtLeast(0)
                 LaunchedEffect(idx) { list.animateScrollToItem((idx - 2).coerceAtLeast(0)) }

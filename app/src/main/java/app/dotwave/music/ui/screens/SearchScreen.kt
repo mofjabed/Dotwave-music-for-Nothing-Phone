@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -101,7 +100,7 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
             item { Spacer(Modifier.height(14.dp)) }
         }
         item { Label("Free online" + if (st.online.isNotEmpty()) " · ${st.online.size}" else ""); Spacer(Modifier.height(6.dp)) }
-        if (st.loading) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = DwRed) } }
+        if (st.loading) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { app.dotwave.music.ui.components.DotLoader() } }
         else if (st.online.isEmpty()) item {
             val s by vm.settings.collectAsStateWithLifecycle()
             Text(

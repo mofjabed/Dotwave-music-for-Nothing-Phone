@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -105,7 +104,7 @@ fun ExploreScreen(vm: MainViewModel, nav: NavHostController) {
             Spacer(Modifier.height(6.dp))
         }
         when {
-            online.loading -> item { Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = DwRed) } }
+            online.loading -> item { Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) { app.dotwave.music.ui.components.DotLoader() } }
             online.error != null -> item { EmptyState("Can't load right now", online.error!! + " Tap to try again.", Modifier.clickable { vm.loadOnline(force = true) }) }
             else -> itemsIndexed(online.tracks, key = { _, t -> t.id }) { i, t ->
                 TrackRow(

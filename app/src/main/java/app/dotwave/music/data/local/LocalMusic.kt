@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.provider.MediaStore
 import app.dotwave.music.model.Source
+import app.dotwave.music.model.TitleCleaner
 import app.dotwave.music.model.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,10 +38,10 @@ class LocalMusic(private val context: Context) {
                 val albumId = c.getLong(aidC)
                 val uri = ContentUris.withAppendedId(collection, id)
                 val art = ContentUris.withAppendedId(ALBUM_ART, albumId)
-                val artist = c.getString(arC).orEmpty().let { if (it == "<unknown>") "Unknown artist" else it }
+                val (title, artist) = TitleCleaner.clean(c.getString(tC), c.getString(arC))
                 out += Track(
                     id = "phone:$id",
-                    title = c.getString(tC).orEmpty().ifBlank { "Untitled" },
+                    title = title,
                     artist = artist,
                     album = c.getString(alC).orEmpty(),
                     durationMs = c.getLong(dC),
