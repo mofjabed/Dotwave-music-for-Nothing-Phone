@@ -112,6 +112,13 @@ class PlaybackService : MediaSessionService() {
                 if (player.isPlaying) saveSession(player)
             }
         }
+        // Keep the widget's dot progress moving while a song plays.
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(3_000)
+                if (player.isPlaying && NowPlayingWidget.hasWidgets(this@PlaybackService)) pushWidget(player)
+            }
+        }
         SleepTimer.onChange = { pushWidget(player) }
 
         player.addListener(object : Player.Listener {
@@ -120,7 +127,7 @@ class PlaybackService : MediaSessionService() {
             }
             override fun onPositionDiscontinuity(
                 oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int,
-            ) { if (reason == Player.DISCONTINUITY_REASON_SEEK) saveSession(player) }
+            ) { if (reason == Player.DISCONTINUITY_REASON_SEEK) { saveSession(player); pushWidget(player) } }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 saveSession(player)
                 mediaItem?.let { item -> app.scope.launch { app.repo.recordPlay(Track.fromMediaItem(item)) } }
@@ -130,6 +137,9 @@ class PlaybackService : MediaSessionService() {
                 AudioLevels.setPlaying(isPlaying)
                 if (!isPlaying) saveSession(player)
                 pushWidget(player)
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) pushWidget(player) // the duration is known now
             }
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = pushWidget(player)
             override fun onRepeatModeChanged(repeatMode: Int) = pushWidget(player)
@@ -165,6 +175,10 @@ class PlaybackService : MediaSessionService() {
             shuffle = player.shuffleModeEnabled,
             repeat = player.repeatMode != Player.REPEAT_MODE_OFF,
             offline = item?.let { Track.fromMediaItem(it).isOffline } ?: false,
+            id = item?.mediaId,
+            art = item?.mediaMetadata?.artworkUri?.toString(),
+            positionMs = player.currentPosition.coerceAtLeast(0),
+            durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0,
         )
         NowPlayingWidget.updateAll(this)
     }

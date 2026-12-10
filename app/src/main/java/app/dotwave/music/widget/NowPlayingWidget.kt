@@ -22,6 +22,9 @@ class NowPlayingWidget : AppWidgetProvider() {
     }
 
     companion object {
+        fun hasWidgets(context: Context): Boolean =
+            AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, NowPlayingWidget::class.java)).isNotEmpty()
+
         fun updateAll(context: Context) {
             val m = AppWidgetManager.getInstance(context)
             val ids = m.getAppWidgetIds(ComponentName(context, NowPlayingWidget::class.java))
@@ -42,6 +45,11 @@ class NowPlayingWidget : AppWidgetProvider() {
                 setTextViewText(R.id.w_title, (s.title ?: ctx.getString(R.string.nothing_playing)).lowercase())
                 setTextViewText(R.id.w_artist, s.artist ?: ctx.getString(R.string.tap_to_open))
                 setTextViewText(R.id.w_badge, if (s.offline) "● OFFLINE" else "● ONLINE")
+                setImageViewBitmap(R.id.w_art, WidgetArt.art(ctx, s))
+                val pos = s.positionNow()
+                setImageViewBitmap(R.id.w_progress, WidgetArt.progress(if (s.durationMs > 0) pos.toFloat() / s.durationMs else 0f))
+                setTextViewText(R.id.w_elapsed, WidgetArt.time(pos))
+                setTextViewText(R.id.w_total, if (s.durationMs > 0) WidgetArt.time(s.durationMs) else "--:--")
                 setImageViewResource(R.id.w_play, if (s.playing) R.drawable.ic_pause else R.drawable.ic_play)
                 setInt(R.id.w_shuffle, "setColorFilter", if (s.shuffle) 0xFFFF4D55.toInt() else 0xFFBDBDBD.toInt())
                 setInt(R.id.w_repeat, "setColorFilter", if (s.repeat) 0xFFFF4D55.toInt() else 0xFFBDBDBD.toInt())
