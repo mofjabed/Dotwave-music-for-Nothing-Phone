@@ -42,6 +42,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        running = true
         val app = application as DotwaveApp
         val http = OkHttpDataSource.Factory(Http.client)
         val dataSource = DefaultDataSource.Factory(this, http)
@@ -116,7 +117,7 @@ class PlaybackService : MediaSessionService() {
         scope.launch {
             while (true) {
                 kotlinx.coroutines.delay(3_000)
-                if (player.isPlaying && NowPlayingWidget.hasWidgets(this@PlaybackService)) pushWidget(player)
+                if (player.isPlaying && NowPlayingWidget.hasWidgets(this@PlaybackService)) pushWidget(player, progressOnly = true)
             }
         }
         SleepTimer.onChange = { pushWidget(player) }
@@ -165,7 +166,7 @@ class PlaybackService : MediaSessionService() {
         (application as DotwaveApp).scope.launch { SessionStore.save(this@PlaybackService, s) }
     }
 
-    private fun pushWidget(player: Player) {
+    private fun pushWidget(player: Player, progressOnly: Boolean = false) {
         val item = player.currentMediaItem
         WidgetState.save(
             this,
@@ -180,7 +181,7 @@ class PlaybackService : MediaSessionService() {
             positionMs = player.currentPosition.coerceAtLeast(0),
             durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0,
         )
-        NowPlayingWidget.updateAll(this)
+        if (progressOnly) NowPlayingWidget.updateProgress(this) else NowPlayingWidget.updateAll(this)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -192,6 +193,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        running = false
         // The queue goes away with the service: show "nothing playing" so the widget opens the app.
         WidgetState.save(this, title = null, artist = null, playing = false, shuffle = false, repeat = false, offline = false)
         NowPlayingWidget.updateAll(this)
@@ -242,5 +244,9 @@ class PlaybackService : MediaSessionService() {
 
     companion object {
         const val CMD_SLEEP_TOGGLE = "dotwave.SLEEP_TOGGLE"
+
+        /** True while the service is alive; the widget uses it so a killed app never shows as "playing". */
+        @Volatile var running = false
+            private set
     }
 }

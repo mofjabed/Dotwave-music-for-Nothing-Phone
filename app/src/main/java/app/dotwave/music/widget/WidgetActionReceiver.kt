@@ -36,26 +36,39 @@ class WidgetActionReceiver : BroadcastReceiver() {
             return
         }
         val pending = goAsync()
+        val main = android.os.Handler(context.mainLooper)
+        val openApp = {
+            context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
         future.addListener({
             val c = runCatching { future.get() }.getOrNull()
-            if (c != null && c.mediaItemCount == 0 && action != SLEEP) {
-                // Queue was lost (app closed): open Dotwave so the user can pick music.
-                c.release(); pending.finish()
-                context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } else if (c != null) {
-                when (action) {
-                    PLAY -> if (c.isPlaying) c.pause() else { if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() }
-                    NEXT -> c.seekToNext()
-                    PREV -> c.seekToPrevious()
-                    SHUFFLE -> c.shuffleModeEnabled = !c.shuffleModeEnabled
-                    REPEAT -> c.repeatMode = if (c.repeatMode == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
-                    SLEEP -> c.sendCustomCommand(SessionCommand(PlaybackService.CMD_SLEEP_TOGGLE, Bundle.EMPTY), Bundle.EMPTY)
+            if (c == null) {
+                // Could not reach the player: open the app rather than doing nothing.
+                pending.finish(); openApp(); return@addListener
+            }
+            // A freshly started service restores the last queue a moment later: wait for it (up to ~2 s).
+            fun run(triesLeft: Int) {
+                if (c.mediaItemCount == 0 && action != SLEEP) {
+                    if (triesLeft > 0) { main.postDelayed({ run(triesLeft - 1) }, 200); return }
+                    // Queue is really gone: open Dotwave so the user can pick music.
+                    c.release(); pending.finish(); openApp(); return
+                }
+                runCatching {
+                    when (action) {
+                        PLAY -> if (c.isPlaying) c.pause() else { if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() }
+                        NEXT -> { c.seekToNext(); if (!c.isPlaying && c.playbackState == Player.STATE_IDLE) c.prepare() }
+                        PREV -> c.seekToPrevious()
+                        SHUFFLE -> c.shuffleModeEnabled = !c.shuffleModeEnabled
+                        REPEAT -> c.repeatMode = if (c.repeatMode == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
+                        SLEEP -> c.sendCustomCommand(SessionCommand(PlaybackService.CMD_SLEEP_TOGGLE, Bundle.EMPTY), Bundle.EMPTY)
+                    }
                 }
                 // Give the service a moment to apply the change before letting go.
-                android.os.Handler(context.mainLooper).postDelayed({ c.release(); pending.finish() }, 400)
-            } else pending.finish()
+                main.postDelayed({ c.release(); NowPlayingWidget.updateAll(context); pending.finish() }, 400)
+            }
+            run(10)
         }, MoreExecutors.directExecutor())
     }
 

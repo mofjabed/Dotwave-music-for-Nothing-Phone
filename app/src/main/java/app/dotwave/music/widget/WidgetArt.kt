@@ -22,7 +22,7 @@ import kotlin.math.sin
 object WidgetArt {
     private const val RED = 0xFFFF4D55.toInt()
     private const val CELLS = 15
-    private const val ART_PX = 165
+    private const val ART_PX = 120
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -42,7 +42,7 @@ object WidgetArt {
             loadingKey = key
             val app = ctx.applicationContext
             runCatching { DotwaveApp.instance.scope }.getOrNull()?.launch {
-                val px = runCatching { loadPixels(app, url) }.getOrNull()
+                val px = try { loadPixels(app, url) } catch (e: Exception) { null }
                 cached = px?.let(::fromPixels) ?: fallback
                 cachedKey = key
                 loadingKey = null
