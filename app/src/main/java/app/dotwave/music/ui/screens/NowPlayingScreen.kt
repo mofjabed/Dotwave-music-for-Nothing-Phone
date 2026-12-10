@@ -1,5 +1,6 @@
 package app.dotwave.music.ui.screens
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -98,7 +99,7 @@ fun NowPlayingScreen(vm: MainViewModel, nav: NavHostController) {
         }
 
         Spacer(Modifier.height(18.dp))
-        Waveform(t?.id ?: "", p.positionMs, p.durationMs) { vm.player.seekTo(it) }
+        DotSeekBar(p.positionMs, p.durationMs) { vm.player.seekTo(it) }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Label(p.positionMs.formatDuration(), modifier = Modifier.weight(1f))
             // Shown only when speed or pitch is changed; tap to adjust.
@@ -153,32 +154,41 @@ private fun BottomPill(icon: Int, label: String, active: Boolean = false, onClic
     }
 }
 
-/** Seek bar drawn as a dot-matrix waveform. Tap or drag to seek. */
+/**
+ * Seek bar as a row of dots, like Glyph lights: played dots full, the rest faint, the
+ * playhead a bigger red dot that grows while you drag. Tap or drag anywhere to seek.
+ */
 @Composable
-fun Waveform(seed: String, pos: Long, dur: Long, onSeek: (Long) -> Unit) {
+fun DotSeekBar(pos: Long, dur: Long, onSeek: (Long) -> Unit) {
     val c = LocalDw.current
     var dragFrac by remember { mutableStateOf<Float?>(null) }
     val frac = dragFrac ?: if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
-    val h = remember(seed) { seed.hashCode() }
+    val head by animateDpAsState(if (dragFrac != null) 7.dp else 5.dp, label = "head")
     Canvas(
-        Modifier.fillMaxWidth().height(44.dp)
+        Modifier.fillMaxWidth().height(32.dp)
             .pointerInput(dur) { detectTapGestures { o -> if (dur > 0) onSeek((o.x / size.width * dur).toLong()) } }
             .pointerInput(dur) {
                 detectHorizontalDragGestures(
+                    onDragStart = { o -> if (dur > 0) dragFrac = (o.x / size.width).coerceIn(0f, 1f) },
                     onDragEnd = { dragFrac?.let { if (dur > 0) onSeek((it * dur).toLong()) }; dragFrac = null },
                     onDragCancel = { dragFrac = null },
-                ) { change, _ -> dragFrac = (change.position.x / size.width).coerceIn(0f, 1f) }
+                ) { change, _ -> if (dur > 0) dragFrac = (change.position.x / size.width).coerceIn(0f, 1f) }
             },
     ) {
-        val n = 54
-        val w = size.width / n
-        val bar = w * .55f
+        val hr = head.toPx()
+        val r = 2.dp.toPx()
+        val cy = size.height / 2
+        // The row runs edge to edge inside the playhead's radius so it never gets clipped.
+        val left = 7.dp.toPx()
+        val width = size.width - 2 * left
+        val n = (width / 10.dp.toPx()).toInt().coerceAtLeast(2) + 1
+        val step = width / (n - 1)
+        val hx = left + width * frac
         for (i in 0 until n) {
-            val v = .25f + abs(sin(i * .55f + h % 5) * .5f + sin(i * 1.7f + h % 3) * .25f)
-            val bh = (size.height * v).coerceAtMost(size.height)
-            val f = i.toFloat() / n
-            val col = when { f < frac - 1f / n -> c.fg; f < frac -> DwRed; else -> c.fg.copy(alpha = .2f) }
-            drawRoundRect(col, Offset(i * w, (size.height - bh) / 2), Size(bar, bh), CornerRadius(bar / 2))
+            val x = left + i * step
+            if (abs(x - hx) < hr + r) continue // leave room around the playhead
+            drawCircle(if (x < hx) c.fg else c.fg.copy(alpha = .22f), r, Offset(x, cy))
         }
+        drawCircle(DwRed, hr, Offset(hx, cy))
     }
 }

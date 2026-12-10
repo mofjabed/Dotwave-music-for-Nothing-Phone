@@ -69,31 +69,18 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp)): Modifier {
         .border(1.dp, c.glassBorder, shape)
 }
 
-/** Screen background: ink/paper, red glow, dotted grid and slow dotted rings. */
+/** Screen background: ink/paper, a soft red glow and slow dotted rings. */
 @Composable
 fun DwBackground(modifier: Modifier = Modifier, glow: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     val c = LocalDw.current
     val spin = rememberInfiniteTransition(label = "ring")
     val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(80_000, easing = LinearEasing)), label = "a")
     Box(modifier.fillMaxSize().background(c.bg)) {
-        Canvas(Modifier.fillMaxSize()) {
-            if (glow) drawCircle(
+        if (glow) Canvas(Modifier.fillMaxSize()) {
+            drawCircle(
                 Brush.radialGradient(listOf(DwRed.copy(alpha = if (c.dark) .42f else .22f), Color.Transparent), center = Offset(size.width * .1f, size.height * .3f), radius = size.width * .8f),
                 radius = size.width * .8f, center = Offset(size.width * .1f, size.height * .3f),
             )
-            val step = 14.dp.toPx()
-            val dot = if (c.dark) Color.White else Color.Black
-            var y = 0f
-            while (y < size.height * .55f) {
-                var x = size.width * .25f
-                while (x < size.width) {
-                    val d = hypot((x - size.width * .85f) / size.width, y / (size.height * .55f))
-                    val a = (1f - d / .9f).coerceIn(0f, 1f) * .16f
-                    if (a > .01f) drawCircle(dot.copy(alpha = a), 1.dp.toPx(), Offset(x, y))
-                    x += step
-                }
-                y += step
-            }
         }
         Canvas(Modifier.align(Alignment.TopEnd).offset(x = 180.dp, y = (-170).dp).size(440.dp).rotate(angle)) {
             val r = size.minDimension / 2 - 2.dp.toPx()
@@ -106,6 +93,7 @@ fun DwBackground(modifier: Modifier = Modifier, glow: Boolean = true, content: @
 }
 
 private fun DwRedSoft40(dark: Boolean) = if (dark) Color(0x6BFF4D55) else Color(0x61D71921)
+
 
 private val MARK = listOf(
     floatArrayOf(33.28f, 81.89f, 10.11f, -1f), floatArrayOf(41.7f, 75.99f, 3.03f, 1f), floatArrayOf(41.7f, 69.25f, 3.03f, 1f),
