@@ -113,12 +113,12 @@ fun DownloadsScreen(vm: MainViewModel, nav: NavHostController) {
         }
         items(active.values.toList(), key = { "a" + it.track.id }) { p ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(50.dp).clip(RoundedCornerShape(14.dp)).background(Color2A), contentAlignment = Alignment.Center) {
-                    Text("${(p.progress * 100).toInt()}%", style = DwType.dot(15), color = DwRedSoft)
+                Box(Modifier.size(50.dp).clip(RoundedCornerShape(14.dp)).background(c.tile), contentAlignment = Alignment.Center) {
+                    app.dotwave.music.ui.components.DotRing(p.progress, Modifier.size(30.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(p.track.title, style = DwType.body(14, FontWeight.Medium), color = c.fg, maxLines = 1)
+                    Text("${p.track.title} · ${(p.progress * 100).toInt()}%", style = DwType.body(14, FontWeight.Medium), color = c.fg, maxLines = 1)
                     Spacer(Modifier.height(6.dp))
                     Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(c.dim)) {
                         Box(Modifier.fillMaxWidth(p.progress.coerceIn(0f, 1f)).height(4.dp).background(DwRedSoft))
@@ -147,4 +147,3 @@ fun DownloadsScreen(vm: MainViewModel, nav: NavHostController) {
     }
 }
 
-private val Color2A = androidx.compose.ui.graphics.Color(0xFF2A0507)
