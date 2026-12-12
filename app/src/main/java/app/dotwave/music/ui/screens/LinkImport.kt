@@ -205,11 +205,8 @@ private fun SingleSong(vm: MainViewModel, r: LinkResult.Found) {
         }
     }
     Spacer(Modifier.height(16.dp))
-    LicenceBox(
-        if (t.downloadable) "${r.songs.licence ?: "Free download"} · the artist lets you save this song."
-        else "The artist turned downloads off. You can still play it here.",
-        ok = t.downloadable,
-    )
+    if (t.downloadable) LicenceBox("Artist allows download", "${r.songs.licence ?: "Free download"} · free to keep on this phone", ok = true)
+    else LicenceBox("Artist turned downloads off", "You can still play it here", ok = false)
     Spacer(Modifier.height(16.dp))
     when {
         isSaved -> WideButton("Saved", R.drawable.ic_check, filled = false, enabled = false) {}
@@ -218,18 +215,28 @@ private fun SingleSong(vm: MainViewModel, r: LinkResult.Found) {
     }
     if (isSaved || t.id in active || t.downloadable) Spacer(Modifier.height(10.dp))
     WideButton("Play now", R.drawable.ic_play, filled = !t.downloadable && !isSaved) { vm.play(listOf(t)); vm.closeLink() }
+    if (t.downloadable && !isSaved) { Spacer(Modifier.height(12.dp)); Note("Saved songs show in Downloads and play offline.") }
 }
 
 @Composable
-private fun LicenceBox(text: String, ok: Boolean) {
+private fun Note(text: String) = Text(text, style = DwType.body(12), color = LocalDw.current.sub)
+
+@Composable
+private fun LicenceBox(title: String, text: String, ok: Boolean) {
     val c = LocalDw.current
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.line).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DwIcon(if (ok) R.drawable.ic_check else R.drawable.ic_close, if (ok) c.fg else c.sub, 16.dp)
-        Spacer(Modifier.width(10.dp))
-        Text(text, style = DwType.body(12), color = c.sub)
+        Box(
+            Modifier.size(24.dp).clip(CircleShape).background(if (ok) DwRed else c.dim),
+            contentAlignment = Alignment.Center,
+        ) { DwIcon(if (ok) R.drawable.ic_check else R.drawable.ic_close, Color.White, 13.dp) }
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(title, style = DwType.body(14, FontWeight.SemiBold), color = c.fg)
+            Text(text, style = DwType.body(12), color = c.sub)
+        }
     }
 }
 
@@ -286,7 +293,8 @@ private fun Collection(vm: MainViewModel, r: LinkResult.Found) {
     }
     Spacer(Modifier.height(12.dp))
     if (selectable.isEmpty()) {
-        LicenceBox(if (savedIds.containsAll(songs.tracks.filter { it.downloadable }.map { it.id }) && songs.tracks.any { it.downloadable }) "Every free song here is already saved." else "The artist turned downloads off. You can still play these songs.", ok = false)
+        if (songs.tracks.any { it.downloadable }) LicenceBox("Already saved", "Every free song here is on this phone", ok = true)
+        else LicenceBox("Artist turned downloads off", "You can still play these songs here", ok = false)
         Spacer(Modifier.height(10.dp))
         WideButton("Play all", R.drawable.ic_play, filled = true) { vm.play(songs.tracks); vm.closeLink() }
     } else {
@@ -295,7 +303,8 @@ private fun Collection(vm: MainViewModel, r: LinkResult.Found) {
             if (chosen.size == 1) "Download 1 song" else "Download ${chosen.size} songs", R.drawable.ic_download,
             filled = true, enabled = chosen.isNotEmpty(),
         ) { vm.downloadLinked(chosen, r.site) }
-        songs.licence?.let { Spacer(Modifier.height(8.dp)); Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Label(it) } }
+        Spacer(Modifier.height(12.dp))
+        Note(listOfNotNull(songs.licence, "You can keep using the app while it saves.").joinToString(" · "))
     }
 }
 
