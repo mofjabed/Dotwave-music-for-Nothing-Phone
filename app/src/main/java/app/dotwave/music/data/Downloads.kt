@@ -38,7 +38,7 @@ class Downloads(
         jobs[track.id] = scope.launch(Dispatchers.IO) {
             val safe = track.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
             val part = File(dir, "$safe.part")
-            val out = File(dir, "$safe.mp3")
+            val out = File(dir, "$safe.${extensionOf(track.streamUrl)}")
             try {
                 Http.client.newCall(Request.Builder().url(track.streamUrl).build()).execute().use { r ->
                     if (!r.isSuccessful) error("HTTP ${r.code}")
@@ -71,6 +71,12 @@ class Downloads(
                 _active.update { it - track.id }
             }
         }
+    }
+
+    /** Keeps the real file type (archive.org also has Ogg and FLAC); "mp3" when the address doesn't say. */
+    private fun extensionOf(url: String): String {
+        val ext = url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").lowercase()
+        return if (ext in setOf("mp3", "ogg", "oga", "opus", "flac", "m4a", "aac", "wav")) ext else "mp3"
     }
 
     fun cancel(id: String) {

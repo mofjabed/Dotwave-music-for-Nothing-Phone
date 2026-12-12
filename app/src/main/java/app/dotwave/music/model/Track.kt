@@ -11,6 +11,8 @@ enum class Source(val label: String) {
     PHONE("Phone"),
     AUDIUS("Audius"),
     JAMENDO("Jamendo"),
+    ARCHIVE("Archive.org"),
+    FMA("Free Music Archive"),
 }
 
 @Serializable

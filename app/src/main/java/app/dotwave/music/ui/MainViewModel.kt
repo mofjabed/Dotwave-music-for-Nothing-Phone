@@ -8,6 +8,8 @@ import app.dotwave.music.data.AppSettings
 import app.dotwave.music.data.DownloadProgress
 import app.dotwave.music.data.StreamQuality
 import app.dotwave.music.data.ThemeMode
+import app.dotwave.music.data.online.LinkResolver
+import app.dotwave.music.data.online.LinkResult
 import app.dotwave.music.data.online.Lyrics
 import app.dotwave.music.model.Track
 import app.dotwave.music.playback.AudioFx
@@ -125,6 +127,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _search.value = _search.value.copy(query = q)
         searchJob?.cancel()
         if (q.isBlank()) { _search.value = SearchState(); return }
+        if (LinkResolver.looksLikeLink(q)) { _search.value = SearchState(query = q); return }
         searchJob = viewModelScope.launch {
             delay(300)
             val off = repo.searchOffline(q, phone.value, downloads.value + liked.value)
@@ -139,6 +142,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun shuffle(list: List<Track>) = player.play(list, 0, shuffle = true)
     fun toggleLike(t: Track) = viewModelScope.launch { repo.toggleLike(t) }
     fun download(t: Track) = app.downloads.download(t)
+
+    // ── Paste link ──────────────────────────────────────────────
+    /** The link being looked up, and what Dotwave found. Null result = nothing to show. */
+    data class LinkState(val text: String = "", val loading: Boolean = false, val result: LinkResult? = null)
+    private val _link = MutableStateFlow(LinkState())
+    val link: StateFlow<LinkState> = _link
+    private var linkJob: Job? = null
+    /** Set when a link arrives from another app's Share menu; the UI opens Downloads for it. */
+    private val _sharedLink = MutableStateFlow<String?>(null)
+    val sharedLink: StateFlow<String?> = _sharedLink
+
+    fun setLinkText(text: String) { _link.value = _link.value.copy(text = text) }
+    fun resolveLink(text: String = _link.value.text) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        linkJob?.cancel()
+        _link.value = LinkState(t, loading = true)
+        linkJob = viewModelScope.launch {
+            val r = app.links.resolve(t)
+            _link.value = _link.value.copy(loading = false, result = r)
+        }
+    }
+    fun closeLink() { linkJob?.cancel(); _link.value = _link.value.copy(loading = false, result = null) }
+    fun onSharedText(text: String) { _sharedLink.value = text; resolveLink(text) }
+    fun sharedLinkHandled() { _sharedLink.value = null }
+    /** Saves the chosen songs; only songs the artist lets you download are passed in. */
+    fun downloadLinked(tracks: List<Track>, site: String) {
+        val saved = downloads.value.map { it.id }.toSet()
+        val todo = tracks.filter { it.downloadable && it.id !in saved && it.id !in activeDownloads.value }
+        todo.forEach { app.downloads.download(it) }
+        toast(when (todo.size) { 0 -> "Already saved"; 1 -> "Saving “${todo[0].title}”"; else -> "Saving ${todo.size} songs from $site" })
+        closeLink()
+    }
     fun cancelDownload(id: String) = app.downloads.cancel(id)
     fun removeDownload(t: Track) = viewModelScope.launch { app.downloads.remove(t) }
 

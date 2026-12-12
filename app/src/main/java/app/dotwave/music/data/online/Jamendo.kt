@@ -46,6 +46,20 @@ class Jamendo(private val clientId: () -> String, private val dataSaver: () -> B
         return map(Http.json.decodeFromString<Res>(body).results)
     }
 
+    /** Songs for any Jamendo tracks query, e.g. "id=123" or "album_id=45&limit=100" (used by links). */
+    suspend fun tracks(params: String) = call(params)
+
+    @Serializable private data class PlRes(val results: List<Pl> = emptyList())
+    @Serializable private data class Pl(val name: String = "", val tracks: List<T> = emptyList())
+
+    /** A Jamendo playlist: its name and songs. */
+    suspend fun playlist(id: String): Pair<String, List<Track>> {
+        if (!enabled) return "" to emptyList()
+        val body = Http.get("https://api.jamendo.com/v3.0/playlists/tracks/?client_id=${clientId()}&format=json&audioformat=${if (dataSaver()) "mp31" else "mp32"}&id=$id")
+        val pl = Http.json.decodeFromString<PlRes>(body).results.firstOrNull() ?: return "" to emptyList()
+        return pl.name to map(pl.tracks)
+    }
+
     suspend fun popular(limit: Int = 30) = call("limit=$limit&order=popularity_week")
     suspend fun search(query: String, limit: Int = 20) =
         call("limit=$limit&search=" + URLEncoder.encode(query, "UTF-8"))

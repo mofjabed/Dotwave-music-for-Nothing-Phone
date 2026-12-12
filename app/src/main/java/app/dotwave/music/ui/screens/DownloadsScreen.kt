@@ -98,6 +98,8 @@ fun DownloadsScreen(vm: MainViewModel, nav: NavHostController) {
                 Spacer(Modifier.height(10.dp))
                 Label("● Dotwave ${bytes.formatBytes()} · ${downloads.size} songs")
             }
+            Spacer(Modifier.height(12.dp))
+            LinkCard(vm)
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Saved for offline", style = DwType.body(17, FontWeight.Medium), color = c.fg, modifier = Modifier.weight(1f))

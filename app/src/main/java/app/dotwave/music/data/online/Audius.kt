@@ -4,6 +4,10 @@ import app.dotwave.music.model.Source
 import app.dotwave.music.model.Track
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.net.URLEncoder
 
 /**
@@ -24,6 +28,45 @@ class Audius {
         @SerialName("is_streamable") val isStreamable: Boolean = true,
     )
     @Serializable private data class U(val name: String = "")
+    @Serializable private data class Pl(
+        val id: String,
+        @SerialName("playlist_name") val name: String = "",
+        val user: U? = null,
+        val artwork: Art? = null,
+    )
+
+    /** What an Audius link points at: one song, or a playlist / album / artist with its songs. */
+    data class Linked(val title: String, val owner: String, val artworkUrl: String?, val tracks: List<Track>, val single: Boolean)
+
+    /** Opens an audius.co link (song, playlist, album or artist page) through the public resolve API. */
+    suspend fun resolveLink(link: String): Linked? {
+        val (_, body) = Http.getFinal("$BASE/resolve?app_name=$APP&url=" + URLEncoder.encode(link, "UTF-8"))
+        return parseResolved(body) { path -> Http.get(BASE + path + (if ('?' in path) "&" else "?") + "app_name=$APP") }
+    }
+
+    /** Reads the resolve answer; [fetch] loads a further API path (e.g. "/playlists/x/tracks"). */
+    internal suspend fun parseResolved(body: String, fetch: suspend (String) -> String): Linked? {
+        val data = Http.json.parseToJsonElement(body).jsonObject["data"] ?: return null
+        fun tracksOf(json: String) = map(Http.json.decodeFromString<Res>(json).data)
+        return when {
+            data is JsonObject && "title" in data -> {
+                val t = map(listOf(Http.json.decodeFromJsonElement(T.serializer(), data))).firstOrNull() ?: return null
+                Linked(t.title, t.artist, t.artworkUrl, listOf(t), single = true)
+            }
+            data is JsonObject && "handle" in data -> {
+                val id = data["id"]?.jsonPrimitive?.content ?: return null
+                val name = data["name"]?.jsonPrimitive?.content.orEmpty()
+                val list = tracksOf(fetch("/users/$id/tracks?limit=50"))
+                Linked(name, "Artist", list.firstOrNull()?.artworkUrl, list, single = false)
+            }
+            data is JsonArray && data.isNotEmpty() -> {
+                val pl = Http.json.decodeFromJsonElement(Pl.serializer(), data.first())
+                val list = tracksOf(fetch("/playlists/${pl.id}/tracks"))
+                Linked(pl.name, pl.user?.name.orEmpty(), pl.artwork?.m ?: pl.artwork?.s ?: list.firstOrNull()?.artworkUrl, list, single = false)
+            }
+            else -> null
+        }
+    }
     @Serializable private data class Art(
         @SerialName("150x150") val s: String? = null,
         @SerialName("480x480") val m: String? = null,

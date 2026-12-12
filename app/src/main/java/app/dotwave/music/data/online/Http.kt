@@ -18,6 +18,14 @@ object Http {
 
     val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true; explicitNulls = false }
 
+    /** Like [get], but also returns the address the answer finally came from (after redirects). */
+    suspend fun getFinal(url: String): Pair<String, String> = withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) error("HTTP ${r.code}")
+            r.request.url.toString() to r.body?.string().orEmpty()
+        }
+    }
+
     suspend fun get(url: String): String = withContext(Dispatchers.IO) {
         client.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) error("HTTP ${r.code}")

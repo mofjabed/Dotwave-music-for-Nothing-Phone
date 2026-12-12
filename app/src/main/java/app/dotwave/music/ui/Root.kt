@@ -105,6 +105,14 @@ fun DotwaveRoot(vm: MainViewModel) {
     val toast by vm.toast.collectAsStateWithLifecycle()
 
     LaunchedEffect(settings.phoneMusic) { if (settings.phoneMusic) vm.refreshPhone() }
+    // A link shared from another app: show Downloads with the result sheet on top.
+    val shared by vm.sharedLink.collectAsStateWithLifecycle()
+    LaunchedEffect(shared, route) {
+        if (shared != null && route != null && route != Routes.WELCOME) {
+            if (route != Routes.DOWNLOADS) nav.navigate(Routes.DOWNLOADS) { launchSingleTop = true }
+            vm.sharedLinkHandled()
+        }
+    }
 
     androidx.compose.runtime.CompositionLocalProvider(app.dotwave.music.ui.components.LocalTrackMenu provides menu) {
     DwBackground(glow = route != Routes.PLAYER) {
@@ -153,6 +161,7 @@ fun DotwaveRoot(vm: MainViewModel) {
         }
     }
     app.dotwave.music.ui.screens.TrackMenuHost(vm, menu)
+    app.dotwave.music.ui.screens.LinkSheet(vm, nav)
     }
 }
 

@@ -92,6 +92,14 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
             } else if (undo == null) item { EmptyState("Find any song", "Search your phone, your downloads and free online music at once.") }
             return@LazyColumn
         }
+        if (app.dotwave.music.data.online.LinkResolver.looksLikeLink(st.query)) {
+            item(key = "link") {
+                LinkSearchCard(vm, st.query)
+                Spacer(Modifier.height(10.dp))
+                Text("Songs from $LINK_SITES can be saved when the artist allows it.", style = DwType.body(12), color = c.sub)
+            }
+            return@LazyColumn
+        }
         if (st.offline.isNotEmpty()) {
             item { Label("On this phone · ${st.offline.size}"); Spacer(Modifier.height(6.dp)) }
             itemsIndexed(st.offline, key = { _, t -> "o" + t.id }) { i, t ->
