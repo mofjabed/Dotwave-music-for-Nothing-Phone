@@ -24,7 +24,6 @@ class DotwaveApp : Application() {
     lateinit var repo: MusicRepository; private set
     lateinit var downloads: Downloads; private set
     lateinit var lyrics: LyricsApi; private set
-    lateinit var links: app.dotwave.music.data.online.LinkResolver; private set
     lateinit var updater: app.dotwave.music.data.Updater; private set
     lateinit var settingsState: kotlinx.coroutines.flow.StateFlow<AppSettings>; private set
 
@@ -34,10 +33,7 @@ class DotwaveApp : Application() {
         settings = SettingsStore(this)
         settingsState = settings.settings.stateIn(scope, SharingStarted.Eagerly, AppSettings())
         db = DotwaveDb.create(this)
-        val audius = Audius()
-        val jamendo = Jamendo({ settingsState.value.jamendoClientId }, { settingsState.value.quality == app.dotwave.music.data.StreamQuality.DATA_SAVER })
-        repo = MusicRepository(db, LocalMusic(this), audius, jamendo)
-        links = app.dotwave.music.data.online.LinkResolver(audius, jamendo)
+        repo = MusicRepository(db, LocalMusic(this), Audius(), Jamendo({ settingsState.value.jamendoClientId }, { settingsState.value.quality == app.dotwave.music.data.StreamQuality.DATA_SAVER }))
         downloads = Downloads(this, db.saved(), scope)
         lyrics = LyricsApi()
         updater = app.dotwave.music.data.Updater(this, scope)

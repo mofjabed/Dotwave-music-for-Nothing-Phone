@@ -11,6 +11,7 @@ enum class Source(val label: String) {
     PHONE("Phone"),
     AUDIUS("Audius"),
     JAMENDO("Jamendo"),
+    // Kept so songs saved from a link in v1.0.24–v1.0.26 still show where they came from.
     ARCHIVE("Archive.org"),
     FMA("Free Music Archive"),
 }
